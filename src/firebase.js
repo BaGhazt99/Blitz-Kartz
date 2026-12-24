@@ -4,13 +4,13 @@
 // See README.md for step-by-step setup instructions.
 
 export const firebaseConfig = {
-  apiKey: 'YOUR_FIREBASE_API_KEY',
-  authDomain: 'YOUR_PROJECT_ID.firebaseapp.com',
-  databaseURL: 'https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com',
-  projectId: 'YOUR_PROJECT_ID',
-  storageBucket: 'YOUR_PROJECT_ID.appspot.com',
-  messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
-  appId: 'YOUR_FIREBASE_APP_ID',
+  apiKey: 'AIzaSyCoQRdRShbzmCOvV5_WHDyoYx1gUZPGppU',
+  authDomain: 'blitz-kartz.firebaseapp.com',
+  databaseURL: 'https://blitz-kartz-default-rtdb.asia-southeast1.firebasedatabase.app',
+  projectId: 'blitz-kartz',
+  storageBucket: 'blitz-kartz.firebasestorage.app',
+  messagingSenderId: '181211971412',
+  appId: '1:181211971412:web:50d8e6003836f87f2ad2c1',
 };
 
 export function isFirebaseConfigured() {

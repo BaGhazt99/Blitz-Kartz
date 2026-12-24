@@ -1438,10 +1438,10 @@ function runSelfTests() {
   check('CTF steal/drop/return/score/no-box', stolenOk && droppedOk && returnedOk && boxBlockedOk && scoredOk,
     `steal=${stolenOk}, drop=${droppedOk}, ret=${returnedOk}, noBox=${boxBlockedOk}, score=${scoredOk}`);
 
-  // 15. XP / Level calculation & Firebase placeholder guard
+  // 15. XP / Level calculation & Firebase config check
   const lv1 = computeLevelFromXp(0);
   const lv3 = computeLevelFromXp(260);
-  check('XP progression & Firebase guard', lv1.level === 1 && lv3.level === 3 && lv3.xpInLevel === 10 && !isFirebaseConfigured(),
+  check('XP progression & Firebase config', lv1.level === 1 && lv3.level === 3 && lv3.xpInLevel === 10 && isFirebaseConfigured(),
     `lv1=${lv1.level}, lv3=${lv3.level}(+${lv3.xpInLevel}), fb=${isFirebaseConfigured()}`);
 
   // 16. Mobile Fullscreen controls, PWA meta tags & Dynamic Equipped-Weapon Touch Button

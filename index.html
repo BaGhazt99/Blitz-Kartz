@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Blitz Karts">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="screen-orientation" content="landscape">
+  <meta name="theme-color" content="#0e1526">
+  <title>BLITZ KARTS — 3D Kart Battle Arena</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='24' fill='%23ff3855'/%3E%3Ctext x='64' y='82' font-family='Arial Black, sans-serif' font-size='56' text-anchor='middle' fill='white'%3EBK%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles/app.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js",
+        "firebase/app": "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js",
+        "firebase/auth": "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js",
+        "firebase/firestore": "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js",
+        "firebase/database": "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- WebGL 3D Scene & 2D Floating HUD Overlay -->
+  <canvas id="game-canvas" aria-label="3D Kart Battle Arena"></canvas>
+  <canvas id="overlay-canvas" aria-hidden="true"></canvas>
+  <div id="damage-vignette" aria-hidden="true"></div>
+  <div id="hitmarker" aria-hidden="true"></div>
+  <div id="fs-toast" class="fs-toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Main Menu / Garage Customization -->
+  <section id="menu-overlay" aria-label="Main menu and kart customization">
+    <div class="menu-left-badge">
+      <div>
+        <h1 class="brand-title">BLITZ<br><span>KARTS</span></h1>
+        <p class="brand-sub">3D Battle Arena</p>
+      </div>
+      <div class="controls-pill">
+        Desktop: WASD / Arrows · Shift = Drift/Hop · Space = Use Item · F = Dash Boost · Tab = Board · M = Mute<br>
+        iPad / Mobile: Left Thumbstick · Right Item / Drift / Boost buttons
+      </div>
+    </div>
+
+    <div class="menu-card">
+      <div class="menu-card-header">
+        <h2>GARAGE &amp; MATCH</h2>
+        <div class="header-actions">
+          <button class="icon-btn" type="button" data-action="fullscreen" aria-label="Toggle fullscreen" title="Fullscreen"></button>
+          <button class="icon-btn" type="button" data-action="mute" aria-label="Toggle audio"></button>
+        </div>
+      </div>
+
+      <!-- Account Bar (Google Sign-In + Cloud Save + XP / Level) -->
+      <div id="account-bar" class="account-bar">
+        <div class="account-left">
+          <div id="account-avatar" class="account-avatar">G</div>
+          <div class="account-meta">
+            <div class="account-name-row">
+              <span id="account-label">Guest</span>
+              <span id="account-level" class="lvl-badge">LVL 1</span>
+            </div>
+            <div class="xp-bar"><div id="xp-bar-fill" class="xp-bar-fill"></div></div>
+            <div id="account-stats" class="account-stats">0 KO · 0 W · 0 MP</div>
+          </div>
+        </div>
+        <button id="btn-google-signin" class="btn-google" type="button" title="Sign in with Google to save progress in the cloud">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.45c-.28 1.5-1.12 2.77-2.38 3.62v3h3.85c2.25-2.08 3.58-5.14 3.58-8.83z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.9l-3.85-3c-1.08.72-2.45 1.16-4.08 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.3c-.24-.72-.38-1.49-.38-2.3s.14-1.58.38-2.3V6.61H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.39l3.98-3.09z"/><path fill="#EA4335" d="M12 4.74c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.18 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.61l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
+          <span>Sign in with Google</span>
+        </button>
+        <button id="btn-signout" class="btn-signout hidden" type="button">Sign Out</button>
+      </div>
+      <div id="auth-status" class="status-note hidden"></div>
+
+      <div>
+        <label class="field-label" for="input-nickname">Driver Nickname</label>
+        <input id="input-nickname" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="PLAYER">
+      </div>
+
+      <div>
+        <span class="field-label">Kart Color</span>
+        <div id="color-grid" class="swatch-grid"></div>
+      </div>
+
+      <div>
+        <span class="field-label">Topper / Hat</span>
+        <div id="hat-grid" class="chip-grid"></div>
+      </div>
+
+      <div>
+        <span class="field-label">Arena Theme</span>
+        <div id="theme-grid" class="theme-grid"></div>
+      </div>
+
+      <div>
+        <span class="field-label">Game Mode</span>
+        <div id="gamemode-grid" class="theme-grid">
+          <button type="button" class="gamemode-btn active" data-gamemode="ffa">🏆 Free For All</button>
+          <button type="button" class="gamemode-btn" data-gamemode="ctf">🚩 Capture Flag</button>
+        </div>
+      </div>
+
+      <!-- Mode Toggle: Solo vs Bots / Multiplayer Room Codes -->
+      <div class="mode-tabs" role="tablist" aria-label="Game mode">
+        <button id="tab-solo" class="mode-tab active" type="button" role="tab" aria-selected="true">SOLO VS BOTS</button>
+        <button id="tab-mp" class="mode-tab" type="button" role="tab" aria-selected="false">MULTIPLAYER</button>
+      </div>
+
+      <!-- Solo Panel -->
+      <div id="panel-solo" class="mode-panel">
+        <div class="bot-count-row">
+          <span class="field-label" style="margin:0;">AI Opponents</span>
+          <div id="bot-count-group" class="seg-group">
+            <button type="button" data-bots="5">5</button>
+            <button type="button" data-bots="6">6</button>
+            <button type="button" data-bots="7">7</button>
+          </div>
+        </div>
+        <button id="btn-play" class="btn-primary" type="button">PLAY MATCH</button>
+      </div>
+
+      <!-- Multiplayer Panel -->
+      <div id="panel-mp" class="mode-panel hidden">
+        <label class="inline-check">
+          <input id="chk-mp-fill-bots" type="checkbox" checked>
+          <span>Fill empty slots with AI bots</span>
+        </label>
+        <button id="btn-create-room" class="btn-primary btn-cyan" type="button">CREATE ROOM</button>
+        <div class="join-row">
+          <input id="input-room-code" type="text" maxlength="4" autocomplete="off" spellcheck="false" placeholder="CODE" aria-label="4-letter room code">
+          <button id="btn-join-room" class="btn-secondary" type="button">JOIN ROOM</button>
+        </div>
+        <div id="mp-status" class="status-note hidden"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pre-Match Multiplayer Lobby Overlay -->
+  <section id="lobby-overlay" class="hidden" aria-label="Multiplayer lobby">
+    <div class="menu-left-badge">
+      <div>
+        <h1 class="brand-title">BLITZ<br><span>KARTS</span></h1>
+        <p class="brand-sub">Online Lobby</p>
+      </div>
+    </div>
+
+    <div class="menu-card lobby-card">
+      <div class="menu-card-header">
+        <h2>MULTIPLAYER LOBBY</h2>
+        <div class="header-actions">
+          <button class="icon-btn" type="button" data-action="fullscreen" aria-label="Toggle fullscreen" title="Fullscreen"></button>
+          <button class="icon-btn" type="button" data-action="mute" aria-label="Toggle audio"></button>
+        </div>
+      </div>
+
+      <div class="room-code-box">
+        <div>
+          <span class="field-label" style="margin:0;">Room Code</span>
+          <div id="lobby-room-code" class="room-code-value">KART</div>
+        </div>
+        <button id="btn-copy-code" class="btn-secondary" type="button">COPY</button>
+      </div>
+
+      <div>
+        <span class="field-label">Players (<span id="lobby-player-count">1</span>/8)</span>
+        <div id="lobby-players-list" class="lobby-players-list"></div>
+      </div>
+
+      <div id="lobby-host-controls" class="lobby-host-controls">
+        <div>
+          <span class="field-label">Arena Theme</span>
+          <div id="lobby-theme-grid" class="theme-grid"></div>
+        </div>
+        <div>
+          <span class="field-label">Game Mode</span>
+          <div id="lobby-gamemode-grid" class="theme-grid">
+            <button type="button" class="gamemode-btn active" data-gamemode="ffa">🏆 Free For All</button>
+            <button type="button" class="gamemode-btn" data-gamemode="ctf">🚩 Capture Flag</button>
+          </div>
+        </div>
+        <label class="inline-check">
+          <input id="chk-lobby-fill-bots" type="checkbox" checked>
+          <span>Fill empty slots with AI bots</span>
+        </label>
+        <button id="btn-lobby-start" class="btn-primary" type="button">START MATCH</button>
+      </div>
+
+      <div id="lobby-guest-wait" class="guest-wait hidden">
+        Waiting for host to start the match...
+      </div>
+
+      <button id="btn-lobby-leave" class="btn-secondary" type="button" style="width:100%;">LEAVE ROOM</button>
+    </div>
+  </section>
+
+  <!-- In-Game HUD -->
+  <section id="hud-layer" class="hidden" aria-label="Game heads-up display">
+    <div class="hud-top-left">
+      <canvas id="minimap-canvas" width="108" height="108" aria-label="Arena minimap"></canvas>
+      <div id="hud-rank" class="rank-pill">1ST / 7</div>
+    </div>
+
+    <div class="hud-top-center">
+      <div class="hud-timer-row">
+        <div id="ctf-score-red" class="ctf-team-score red hidden">
+          <span class="ctf-team-tag">RED</span>
+          <strong id="ctf-red-val">0/3</strong>
+          <span id="ctf-red-status" class="ctf-flag-pill base">AT BASE</span>
+        </div>
+        <div id="hud-timer">3:00</div>
+        <div id="ctf-score-blue" class="ctf-team-score blue hidden">
+          <span class="ctf-team-tag">BLUE</span>
+          <strong id="ctf-blue-val">0/3</strong>
+          <span id="ctf-blue-status" class="ctf-flag-pill base">AT BASE</span>
+        </div>
+      </div>
+      <div class="hud-kd-strip">
+        <span>KO<strong id="hud-kills">0</strong></span>
+        <span>DEATH<strong id="hud-deaths">0</strong></span>
+        <span>STREAK<strong id="hud-streak">0</strong></span>
+      </div>
+    </div>
+
+    <div class="hud-top-right">
+      <div class="hud-actions">
+        <button class="icon-btn" type="button" data-action="fullscreen" aria-label="Toggle fullscreen" title="Fullscreen"></button>
+        <button class="icon-btn" type="button" data-action="mute" aria-label="Toggle audio"></button>
+        <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause and scoreboard" title="Pause / Scoreboard (Esc)">
+          <svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+        </button>
+      </div>
+      <div id="kill-feed"></div>
+    </div>
+
+    <!-- Weapon Slot with Roulette Animation -->
+    <div id="weapon-slot">
+      <div id="weapon-icon"><span class="empty-q">?</span></div>
+      <div class="weapon-meta">
+        <div id="weapon-name">NO ITEM</div>
+        <div class="weapon-ammo-row">
+          <span id="weapon-ammo"></span>
+          <div id="weapon-pips"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="speed-pill">
+      <div id="hud-speed">0</div>
+      <span>KM/H</span>
+    </div>
+
+    <div id="center-banner" class="hidden">
+      <div id="banner-title"></div>
+      <div id="banner-sub"></div>
+    </div>
+
+    <div id="respawn-badge" class="hidden">RESPAWNING IN <span id="respawn-count">3</span>...</div>
+  </section>
+
+  <!-- Touch-First Mobile / iPad Controls -->
+  <div id="touch-controls" class="hidden" aria-label="Touch controls">
+    <div id="joystick-zone">
+      <div id="joystick-base">
+        <div id="joystick-knob"></div>
+      </div>
+    </div>
+    <div class="action-pad">
+      <button id="btn-boost" class="act-btn" type="button" aria-label="Dash boost">
+        <svg class="act-mini-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 10-12h-7V2z" fill="currentColor"/></svg>
+        <span>BOOST</span>
+      </button>
+      <button id="btn-drift" class="act-btn" type="button" aria-label="Drift and hop">
+        <svg class="act-mini-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18c4-1 7-4.5 8-11m0 0l-3.2 3.2M13 7l3 3.2M4 12c2.5-.6 4.5-2.2 5.4-5.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>DRIFT</span>
+      </button>
+      <button id="btn-fire" class="act-btn item-action-btn empty" type="button" aria-label="Honk or use equipped item">
+        <span class="item-btn-ring" aria-hidden="true"></span>
+        <span id="touch-item-icon" class="touch-item-icon"></span>
+        <span id="touch-item-ammo" class="touch-item-ammo hidden"></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Pause / Live Scoreboard Overlay -->
+  <section id="scoreboard-overlay" class="modal-backdrop hidden" aria-label="Scoreboard">
+    <div class="modal-card">
+      <h2 id="scoreboard-title">PAUSED — SCOREBOARD</h2>
+      <table class="standings-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th class="col-name">DRIVER</th>
+            <th>KO</th>
+            <th>D</th>
+            <th>BEST</th>
+            <th>SCORE</th>
+          </tr>
+        </thead>
+        <tbody id="scoreboard-body"></tbody>
+      </table>
+      <div id="scoreboard-actions">
+        <label class="modal-toggle-row">
+          <input id="chk-touch-ui" type="checkbox">
+          <span>Show Touch Controls Overlay (for testing)</span>
+        </label>
+        <div class="modal-btn-row">
+          <button id="btn-resume" class="btn-primary" type="button">RESUME</button>
+          <button id="btn-menu-return" class="btn-secondary" type="button">GARAGE</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Match End Podium Overlay -->
+  <section id="podium-overlay" class="hidden" aria-label="Match podium results">
+    <div class="podium-header">
+      <div id="podium-rank-badge" class="podium-rank gold">1ST PLACE!</div>
+      <div id="podium-xp-pill" class="podium-xp-pill hidden">+50 XP</div>
+    </div>
+    <div class="podium-card">
+      <table class="standings-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th class="col-name">DRIVER</th>
+            <th>KO</th>
+            <th>D</th>
+            <th>BEST</th>
+            <th>SCORE</th>
+          </tr>
+        </thead>
+        <tbody id="podium-body"></tbody>
+      </table>
+      <div class="modal-btn-row">
+        <button id="btn-play-again" class="btn-primary" type="button">PLAY AGAIN</button>
+        <button id="btn-podium-garage" class="btn-secondary" type="button">GARAGE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Mobile Portrait Rotate Prompt -->
+  <div id="rotate-overlay" role="dialog" aria-label="Rotate device to landscape">
+    <div class="rotate-icon">📱↻</div>
+    <h2>Rotate to Landscape</h2>
+    <p>Blitz Karts plays best horizontally on phones and iPads.</p>
+    <button id="btn-dismiss-rotate" class="btn-secondary" type="button">Continue Anyway</button>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

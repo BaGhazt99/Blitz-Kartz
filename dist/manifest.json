@@ -1,0 +1,16 @@
+{
+  "name": "BLITZ KARTZ — 3D Kart Battle Arena",
+  "short_name": "Blitz Kartz",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0e1526",
+  "theme_color": "#0e1526",
+  "icons": [
+    {
+      "src": "./icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

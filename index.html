@@ -5,13 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Blitz Karts">
+  <meta name="apple-mobile-web-app-title" content="Blitz Kartz">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="screen-orientation" content="landscape">
   <meta name="theme-color" content="#0e1526">
-  <title>BLITZ KARTS — 3D Kart Battle Arena</title>
+  <title>BLITZ KARTZ — 3D Kart Battle Arena</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Rubik:ital,wght@0,700;0,900;1,900&display=swap" rel="stylesheet">
   <link rel="manifest" href="manifest.json">
-  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='24' fill='%23ff3855'/%3E%3Ctext x='64' y='82' font-family='Arial Black, sans-serif' font-size='56' text-anchor='middle' fill='white'%3EBK%3C/text%3E%3C/svg%3E">
+  <link rel="icon" type="image/png" href="./icon.png">
+  <link rel="apple-touch-icon" href="./icon.png">
   <link rel="stylesheet" href="styles/app.css">
   <script type="importmap">
     {
@@ -37,7 +41,7 @@
   <section id="menu-overlay" aria-label="Main menu and kart customization">
     <div class="menu-left-badge">
       <div>
-        <h1 class="brand-title">BLITZ<br><span>KARTS</span></h1>
+        <h1 class="brand-title">BLITZ<br><span>KARTZ</span></h1>
         <p class="brand-sub">3D Battle Arena</p>
       </div>
       <div class="controls-pill">
@@ -48,8 +52,17 @@
 
     <div class="menu-card">
       <div class="menu-card-header">
-        <h2>GARAGE &amp; MATCH</h2>
+        <div class="header-title-row">
+          <h2>GARAGE</h2>
+          <div id="garage-coins-pill" class="coins-pill" title="Blitz Coins">
+            <svg class="coin-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ffd426" stroke="#1a1a2e" stroke-width="2.4"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#c97a00" stroke-width="1.8"/><path d="M12 7.5v9M9.8 10.2c0-1.1 1-1.8 2.2-1.8s2.2.7 2.2 1.8c0 1.4-2.2 1.5-2.2 2.9 0 1 .9 1.6 2.1 1.6" fill="none" stroke="#1a1a2e" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <span id="garage-coins-val">200</span>
+          </div>
+        </div>
         <div class="header-actions">
+          <button id="btn-settings" class="icon-btn" type="button" aria-label="Settings" title="Settings">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
           <button class="icon-btn" type="button" data-action="fullscreen" aria-label="Toggle fullscreen" title="Fullscreen"></button>
           <button class="icon-btn" type="button" data-action="mute" aria-label="Toggle audio"></button>
         </div>
@@ -76,65 +89,145 @@
       </div>
       <div id="auth-status" class="status-note hidden"></div>
 
-      <div>
-        <label class="field-label" for="input-nickname">Driver Nickname</label>
-        <input id="input-nickname" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="PLAYER">
+      <!-- Garage Tabs: Play / Character / Kart -->
+      <div class="garage-tabs" role="tablist" aria-label="Garage sections">
+        <button id="gtab-play" class="garage-tab active" type="button" role="tab" aria-selected="true" data-gtab="play">
+          <svg class="tab-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M5 4h13l-2.4 4.5L18 13H5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><rect x="6.5" y="5.2" width="3" height="3" fill="currentColor"/><rect x="12.5" y="5.2" width="3" height="3" fill="currentColor"/><rect x="9.5" y="8.2" width="3" height="3" fill="currentColor"/></svg>
+          <span>PLAY</span>
+        </button>
+        <button id="gtab-char" class="garage-tab" type="button" role="tab" aria-selected="false" data-gtab="char">
+          <svg class="tab-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="4.3" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M4.8 20c.8-3.8 3.6-5.8 7.2-5.8s6.4 2 7.2 5.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M8.6 8h6.8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <span>CHARACTER</span>
+        </button>
+        <button id="gtab-kart" class="garage-tab" type="button" role="tab" aria-selected="false" data-gtab="kart">
+          <svg class="tab-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14.5h18l-1.5-3.6H14l-1.8-2.4H8.5L6.8 11H4.5L3 14.5z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M4.5 11V7.5H2.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7.5" cy="16.5" r="2.5" fill="currentColor"/><circle cx="17.2" cy="16.5" r="2.5" fill="currentColor"/></svg>
+          <span>KART</span>
+        </button>
       </div>
 
-      <div>
-        <span class="field-label">Kart Color</span>
-        <div id="color-grid" class="swatch-grid"></div>
-      </div>
-
-      <div>
-        <span class="field-label">Topper / Hat</span>
-        <div id="hat-grid" class="chip-grid"></div>
-      </div>
-
-      <div>
-        <span class="field-label">Arena Theme</span>
-        <div id="theme-grid" class="theme-grid"></div>
-      </div>
-
-      <div>
-        <span class="field-label">Game Mode</span>
-        <div id="gamemode-grid" class="theme-grid">
-          <button type="button" class="gamemode-btn active" data-gamemode="ffa">🏆 Free For All</button>
-          <button type="button" class="gamemode-btn" data-gamemode="ctf">🚩 Capture Flag</button>
+      <!-- TAB 1: PLAY -->
+      <div id="gpanel-play" class="garage-panel">
+        <div>
+          <label class="field-label" for="input-nickname">Driver Nickname</label>
+          <input id="input-nickname" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="PLAYER">
         </div>
-      </div>
 
-      <!-- Mode Toggle: Solo vs Bots / Multiplayer Room Codes -->
-      <div class="mode-tabs" role="tablist" aria-label="Game mode">
-        <button id="tab-solo" class="mode-tab active" type="button" role="tab" aria-selected="true">SOLO VS BOTS</button>
-        <button id="tab-mp" class="mode-tab" type="button" role="tab" aria-selected="false">MULTIPLAYER</button>
-      </div>
+        <div>
+          <span class="field-label">Arena Theme</span>
+          <div id="theme-grid" class="theme-grid theme-grid-3"></div>
+        </div>
 
-      <!-- Solo Panel -->
-      <div id="panel-solo" class="mode-panel">
-        <div class="bot-count-row">
-          <span class="field-label" style="margin:0;">AI Opponents</span>
-          <div id="bot-count-group" class="seg-group">
-            <button type="button" data-bots="5">5</button>
-            <button type="button" data-bots="6">6</button>
-            <button type="button" data-bots="7">7</button>
+        <div>
+          <span class="field-label">Game Mode</span>
+          <div id="gamemode-grid" class="theme-grid theme-grid-3">
+            <button type="button" class="gamemode-btn active" data-gamemode="ffa">
+              <svg class="inline-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0V4z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M7 6H4.5a1.5 1.5 0 0 0 0 3H7M17 6h2.5a1.5 1.5 0 0 1 0 3H17M12 14v5M8.5 19h7" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Free For All</span>
+            </button>
+            <button type="button" class="gamemode-btn" data-gamemode="ctf">
+              <svg class="inline-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M5 4.5l13 4.2-13 4.3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Capture Flag</span>
+            </button>
+            <button type="button" class="gamemode-btn" data-gamemode="race">
+              <svg class="inline-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M5 4h13l-2.4 4.5L18 13H5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><rect x="6.5" y="5.2" width="3" height="3" fill="currentColor"/><rect x="12.5" y="5.2" width="3" height="3" fill="currentColor"/><rect x="9.5" y="8.2" width="3" height="3" fill="currentColor"/></svg>
+              <span>Racing</span>
+            </button>
           </div>
         </div>
-        <button id="btn-play" class="btn-primary" type="button">PLAY MATCH</button>
+
+        <!-- Mode Toggle: Solo vs Bots / Multiplayer Room Codes -->
+        <div class="mode-tabs" role="tablist" aria-label="Match type">
+          <button id="tab-solo" class="mode-tab active" type="button" role="tab" aria-selected="true">SOLO VS BOTS</button>
+          <button id="tab-mp" class="mode-tab" type="button" role="tab" aria-selected="false">MULTIPLAYER</button>
+        </div>
+
+        <!-- Solo Panel -->
+        <div id="panel-solo" class="mode-panel">
+          <div class="bot-count-row">
+            <span class="field-label" style="margin:0;">AI Opponents</span>
+            <div id="bot-count-group" class="seg-group">
+              <button type="button" data-bots="2">2</button>
+              <button type="button" data-bots="4" class="active">4</button>
+              <button type="button" data-bots="6">6</button>
+            </div>
+          </div>
+          <button id="btn-play" class="btn-primary" type="button">PLAY MATCH</button>
+        </div>
+
+        <!-- Multiplayer Panel -->
+        <div id="panel-mp" class="mode-panel hidden">
+          <label class="inline-check">
+            <input id="chk-mp-fill-bots" type="checkbox" checked>
+            <span>Fill empty slots with AI bots</span>
+          </label>
+          <button id="btn-create-room" class="btn-primary btn-cyan" type="button">CREATE ROOM</button>
+          <div class="join-row">
+            <input id="input-room-code" type="text" maxlength="4" autocomplete="off" spellcheck="false" placeholder="CODE" aria-label="4-letter room code">
+            <button id="btn-join-room" class="btn-secondary" type="button">JOIN ROOM</button>
+          </div>
+          <div id="mp-status" class="status-note hidden"></div>
+        </div>
       </div>
 
-      <!-- Multiplayer Panel -->
-      <div id="panel-mp" class="mode-panel hidden">
-        <label class="inline-check">
-          <input id="chk-mp-fill-bots" type="checkbox" checked>
-          <span>Fill empty slots with AI bots</span>
-        </label>
-        <button id="btn-create-room" class="btn-primary btn-cyan" type="button">CREATE ROOM</button>
-        <div class="join-row">
-          <input id="input-room-code" type="text" maxlength="4" autocomplete="off" spellcheck="false" placeholder="CODE" aria-label="4-letter room code">
-          <button id="btn-join-room" class="btn-secondary" type="button">JOIN ROOM</button>
+      <!-- TAB 2: CHARACTER -->
+      <div id="gpanel-char" class="garage-panel hidden">
+        <div>
+          <span class="field-label">Character Style</span>
+          <div id="char-style-grid" class="chip-grid chip-grid-3"></div>
         </div>
-        <div id="mp-status" class="status-note hidden"></div>
+
+        <div>
+          <span class="field-label">Skin / Head Color</span>
+          <div id="skin-color-grid" class="swatch-grid"></div>
+        </div>
+
+        <div>
+          <span class="field-label">Racing Suit Color</span>
+          <div id="suit-color-grid" class="swatch-grid"></div>
+        </div>
+
+        <div>
+          <span class="field-label">Topper / Hat</span>
+          <div id="hat-grid" class="chip-grid chip-grid-4"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: KART -->
+      <div id="gpanel-kart" class="garage-panel hidden">
+        <div>
+          <span class="field-label">Special Edition Skin</span>
+          <div id="kart-skin-grid" class="skin-grid"></div>
+        </div>
+
+        <div>
+          <span class="field-label">Kart Body / Chassis</span>
+          <div id="chassis-grid" class="chip-grid chip-grid-2"></div>
+        </div>
+
+        <div>
+          <span class="field-label">Primary Paint</span>
+          <div id="color-grid" class="swatch-grid"></div>
+        </div>
+
+        <div>
+          <span class="field-label">Accent / Decal Color</span>
+          <div id="accent-color-grid" class="swatch-grid"></div>
+        </div>
+
+        <div>
+          <span class="field-label">Wheels</span>
+          <div id="wheels-grid" class="chip-grid chip-grid-4"></div>
+        </div>
+
+        <div>
+          <span class="field-label">Spoiler / Wing</span>
+          <div id="spoiler-grid" class="chip-grid chip-grid-4"></div>
+        </div>
+
+        <div>
+          <span class="field-label">Boost Trail</span>
+          <div id="trail-grid" class="trail-grid"></div>
+        </div>
       </div>
     </div>
   </section>
@@ -143,7 +236,7 @@
   <section id="lobby-overlay" class="hidden" aria-label="Multiplayer lobby">
     <div class="menu-left-badge">
       <div>
-        <h1 class="brand-title">BLITZ<br><span>KARTS</span></h1>
+        <h1 class="brand-title">BLITZ<br><span>KARTZ</span></h1>
         <p class="brand-sub">Online Lobby</p>
       </div>
     </div>
@@ -173,13 +266,23 @@
       <div id="lobby-host-controls" class="lobby-host-controls">
         <div>
           <span class="field-label">Arena Theme</span>
-          <div id="lobby-theme-grid" class="theme-grid"></div>
+          <div id="lobby-theme-grid" class="theme-grid theme-grid-3"></div>
         </div>
         <div>
           <span class="field-label">Game Mode</span>
-          <div id="lobby-gamemode-grid" class="theme-grid">
-            <button type="button" class="gamemode-btn active" data-gamemode="ffa">🏆 Free For All</button>
-            <button type="button" class="gamemode-btn" data-gamemode="ctf">🚩 Capture Flag</button>
+          <div id="lobby-gamemode-grid" class="theme-grid theme-grid-3">
+            <button type="button" class="gamemode-btn active" data-gamemode="ffa">
+              <svg class="inline-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0V4z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M7 6H4.5a1.5 1.5 0 0 0 0 3H7M17 6h2.5a1.5 1.5 0 0 1 0 3H17M12 14v5M8.5 19h7" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Free For All</span>
+            </button>
+            <button type="button" class="gamemode-btn" data-gamemode="ctf">
+              <svg class="inline-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M5 4.5l13 4.2-13 4.3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Capture Flag</span>
+            </button>
+            <button type="button" class="gamemode-btn" data-gamemode="race">
+              <svg class="inline-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M5 4h13l-2.4 4.5L18 13H5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><rect x="6.5" y="5.2" width="3" height="3" fill="currentColor"/><rect x="12.5" y="5.2" width="3" height="3" fill="currentColor"/><rect x="9.5" y="8.2" width="3" height="3" fill="currentColor"/></svg>
+              <span>Racing</span>
+            </button>
           </div>
         </div>
         <label class="inline-check">
@@ -212,17 +315,19 @@
           <span id="ctf-red-status" class="ctf-flag-pill base">AT BASE</span>
         </div>
         <div id="hud-timer">3:00</div>
+        <div id="hud-lap-pill" class="hud-lap-pill hidden">LAP 1 / 3</div>
         <div id="ctf-score-blue" class="ctf-team-score blue hidden">
           <span class="ctf-team-tag">BLUE</span>
           <strong id="ctf-blue-val">0/3</strong>
           <span id="ctf-blue-status" class="ctf-flag-pill base">AT BASE</span>
         </div>
       </div>
-      <div class="hud-kd-strip">
+      <div id="hud-kd-strip" class="hud-kd-strip">
         <span>KO<strong id="hud-kills">0</strong></span>
         <span>DEATH<strong id="hud-deaths">0</strong></span>
         <span>STREAK<strong id="hud-streak">0</strong></span>
       </div>
+      <div id="race-wrong-way" class="race-wrong-way hidden">WRONG WAY!</div>
     </div>
 
     <div class="hud-top-right">
@@ -319,7 +424,11 @@
   <section id="podium-overlay" class="hidden" aria-label="Match podium results">
     <div class="podium-header">
       <div id="podium-rank-badge" class="podium-rank gold">1ST PLACE!</div>
-      <div id="podium-xp-pill" class="podium-xp-pill hidden">+50 XP</div>
+      <div class="podium-rewards-row">
+        <div id="podium-xp-pill" class="podium-xp-pill hidden">+50 XP</div>
+        <div id="podium-coins-pill" class="podium-coins-pill hidden">+40 COINS</div>
+      </div>
+      <div id="podium-coins-breakdown" class="podium-coins-breakdown hidden"></div>
     </div>
     <div class="podium-card">
       <table class="standings-table">
@@ -342,11 +451,129 @@
     </div>
   </section>
 
+  <!-- Unlock Item Shop Confirmation Modal -->
+  <section id="buy-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Unlock customization">
+    <div class="modal-card modal-compact">
+      <h2 id="buy-modal-title">UNLOCK ITEM</h2>
+      <div id="buy-modal-tier" class="legendary-tag hidden">LEGENDARY EDITION</div>
+      <div id="buy-modal-item" class="buy-item-name"></div>
+      <div id="buy-modal-desc" class="buy-item-desc hidden"></div>
+      <div class="buy-price-row">
+        <div class="coins-pill big">
+          <svg class="coin-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ffd426" stroke="#1a1a2e" stroke-width="2.4"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#c97a00" stroke-width="1.8"/></svg>
+          <span id="buy-modal-price">0</span>
+        </div>
+        <span id="buy-modal-wallet" class="buy-wallet-note">Balance: 200</span>
+      </div>
+      <div id="buy-modal-error" class="status-note error hidden"></div>
+      <div class="modal-btn-row">
+        <button id="btn-buy-confirm" class="btn-primary btn-green" type="button">UNLOCK</button>
+        <button id="btn-buy-cancel" class="btn-secondary" type="button">CANCEL</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Settings Modal (with hidden 7-tap version trigger for Developer Menu) -->
+  <section id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Settings">
+    <div class="modal-card modal-compact">
+      <div class="modal-header-row">
+        <h2>SETTINGS</h2>
+        <button id="btn-settings-close" class="icon-btn" type="button" aria-label="Close settings">✕</button>
+      </div>
+
+      <div class="settings-list">
+        <div class="setting-row">
+          <div class="setting-label-row">
+            <label class="field-label" for="input-sfx-vol" style="margin:0;">Sound / SFX Volume</label>
+            <strong id="sfx-vol-val" class="setting-val">100%</strong>
+          </div>
+          <input id="input-sfx-vol" class="arcade-slider" type="range" min="0" max="100" step="5" value="100">
+        </div>
+
+        <div class="setting-row">
+          <span class="field-label">Graphics Quality</span>
+          <div id="graphics-quality-group" class="seg-group seg-stretch">
+            <button type="button" data-quality="low">Low</button>
+            <button type="button" data-quality="medium">Medium</button>
+            <button type="button" data-quality="high" class="active">High</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <span class="field-label">Touch Control Size</span>
+          <div id="touch-size-group" class="seg-group seg-stretch">
+            <button type="button" data-tsize="small">Small</button>
+            <button type="button" data-tsize="normal" class="active">Normal</button>
+            <button type="button" data-tsize="large">Large</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-footer">
+        <button id="btn-open-dev-quick" class="dev-discreet-btn hidden" type="button" title="Authorized Developer Menu">DEV</button>
+        <button id="settings-version" class="version-label" type="button">v1.4.0</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Hidden Developer Access Passcode Modal -->
+  <section id="dev-auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Developer Access">
+    <div class="modal-card modal-compact">
+      <h2>DEVELOPER ACCESS</h2>
+      <p class="dev-sub">Enter developer passcode to unlock diagnostics &amp; shop tools.</p>
+      <input id="input-dev-pass" class="arcade-input" type="password" autocomplete="off" spellcheck="false" placeholder="Passcode">
+      <div id="dev-auth-error" class="status-note error hidden"></div>
+      <div class="modal-btn-row">
+        <button id="btn-dev-auth-submit" class="btn-primary btn-cyan" type="button">VERIFY</button>
+        <button id="btn-dev-auth-cancel" class="btn-secondary" type="button">CANCEL</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Hidden Developer Menu Modal -->
+  <section id="dev-menu-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Developer Menu">
+    <div class="modal-card modal-compact">
+      <div class="modal-header-row">
+        <h2 class="modal-title-inline">
+          <svg class="inline-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>DEVELOPER MENU</span>
+        </h2>
+        <button id="btn-dev-close" class="icon-btn" type="button" aria-label="Close developer menu">✕</button>
+      </div>
+
+      <div id="dev-menu-status" class="status-note hidden"></div>
+
+      <div class="dev-actions-grid">
+        <button id="btn-dev-unlock-all" class="btn-primary btn-green btn-inline-icon" type="button">
+          <svg class="inline-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M8 11V7.5a4 4 0 0 1 7.6-1.7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <span>UNLOCK ALL CUSTOMIZATIONS</span>
+        </button>
+        <div class="dev-two-col">
+          <button id="btn-dev-add-coins" class="btn-primary btn-inline-icon" type="button">
+            <svg class="coin-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ffd426" stroke="#1a1a2e" stroke-width="2.4"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#c97a00" stroke-width="1.8"/></svg>
+            <span>+10,000 COINS</span>
+          </button>
+          <button id="btn-dev-reset-coins" class="btn-secondary btn-danger" type="button">RESET COINS</button>
+        </div>
+        <button id="btn-dev-lock-all" class="btn-secondary btn-inline-icon" type="button">
+          <svg class="inline-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <span>LOCK ALL (TEST SHOP)</span>
+        </button>
+        <button id="btn-dev-bind-account" class="btn-primary btn-cyan btn-inline-icon" type="button">
+          <svg class="inline-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M11 12l9-9M16 7l3 3M19 4l2.5 2.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          <span>BIND DEV ACCESS TO MY ACCOUNT</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
   <!-- Mobile Portrait Rotate Prompt -->
   <div id="rotate-overlay" role="dialog" aria-label="Rotate device to landscape">
-    <div class="rotate-icon">📱↻</div>
+    <div class="rotate-icon" aria-hidden="true">
+      <svg viewBox="0 0 48 48" width="56" height="56"><rect x="14" y="6" width="20" height="32" rx="4" fill="none" stroke="#ffd426" stroke-width="3.2"/><circle cx="24" cy="33" r="1.8" fill="#ffd426"/><path d="M38 22a14 14 0 0 1-14 14m14-14l-4 3m4-3l3 4" fill="none" stroke="#38f9ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
     <h2>Rotate to Landscape</h2>
-    <p>Blitz Karts plays best horizontally on phones and iPads.</p>
+    <p>Blitz Kartz plays best horizontally on phones and iPads.</p>
     <button id="btn-dismiss-rotate" class="btn-secondary" type="button">Continue Anyway</button>
   </div>
 

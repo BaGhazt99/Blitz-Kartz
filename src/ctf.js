@@ -402,6 +402,7 @@ export class CTFManager {
           if (dBase < 4.7 && k.y < 2.2) {
             if (ownFlag.status === 'base') {
               this.scores[ownTeam] += 1;
+              k.captures = (k.captures || 0) + 1;
               k.score += 250;
               k.carryingFlag = null;
               this._returnFlagToBase(enemyTeam);

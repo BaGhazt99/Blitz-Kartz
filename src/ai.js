@@ -21,6 +21,8 @@ export class AIController {
       profile,
       ctfRole: roles[skillIdx % roles.length],
       waypointId: Math.floor(Math.random() * 12),
+      laneOffset: ((skillIdx % 5) - 2) * 2.4, // varied racing lines so bots fan out & overtake
+      laneShiftTimer: 2 + Math.random() * 3,
       thinkTimer: Math.random() * 0.2,
       stuckTimer: 0,
       reverseTimer: 0,
@@ -41,7 +43,7 @@ export class AIController {
     }
   }
 
-  computeInput(bot, allKarts, arena, weapons, dt, ctf = null) {
+  computeInput(bot, allKarts, arena, weapons, dt, ctf = null, race = null) {
     let brain = this.brains.get(bot.id);
     if (!brain) {
       this.assignBrain(bot, 1);
@@ -51,8 +53,14 @@ export class AIController {
     const isCtf = Boolean(ctf && ctf.active && bot.team);
 
     if (!bot.alive) {
+      bot.aiSpeedMult = 1;
       return { throttle: 0, steer: 0, drift: false, driftJustPressed: false, fire: false, boost: false };
     }
+
+    if (race && race.active && arena.layoutMode === 'race') {
+      return this._computeRaceInput(bot, brain, allKarts, arena, weapons, dt, race);
+    }
+    bot.aiSpeedMult = 1;
 
     // 1. Unstuck escape maneuver
     if (brain.reverseTimer > 0) {
@@ -297,5 +305,167 @@ export class AIController {
 
     const throttle = Math.abs(steer) > 0.85 && bot.speed > 23 ? 0.65 : 1.0;
     return { throttle, steer, drift, driftJustPressed: false, fire, boost: false };
+  }
+
+  _computeRaceInput(bot, brain, allKarts, arena, weapons, dt, race) {
+    const p = brain.profile;
+    const track = arena.raceTrack;
+    const data = track.data;
+    const len = data.totalLength;
+
+    // 1. Unstuck maneuver
+    if (brain.reverseTimer > 0) {
+      brain.reverseTimer -= dt;
+      return { throttle: -1, steer: brain.reverseSteer, drift: false, driftJustPressed: false, fire: false, boost: false };
+    }
+    if (Math.abs(bot.speed) < 2.2) {
+      brain.stuckTimer += dt;
+      if (brain.stuckTimer > 0.9) {
+        brain.stuckTimer = 0;
+        brain.reverseTimer = 0.48;
+        brain.reverseSteer = Math.random() > 0.5 ? 1 : -1;
+        return { throttle: -1, steer: brain.reverseSteer, drift: false, driftJustPressed: false, fire: false, boost: false };
+      }
+    } else {
+      brain.stuckTimer = Math.max(0, brain.stuckTimer - dt * 2);
+    }
+
+    // 2. Periodically vary racing line so bots overtake and weave around the circuit
+    brain.laneShiftTimer -= dt;
+    if (brain.laneShiftTimer <= 0) {
+      brain.laneShiftTimer = 2.6 + Math.random() * 2.8;
+      brain.laneOffset = (Math.random() - 0.5) * 11.5;
+    }
+
+    const proj = track.projectPoint(bot.x, bot.z);
+    const lookahead = 17 + Math.min(10, Math.max(0, bot.speed * 0.24));
+    const aheadFrame = data.sampleAtS(proj.s + lookahead);
+
+    let desiredLat = brain.laneOffset;
+
+    // Steer toward an upcoming boost pad if aligned within 24u ahead
+    let chasedFeature = false;
+    for (const pad of data.boostPadSpecs) {
+      const ds = (pad.s - proj.s + len) % len;
+      if (ds > 4 && ds < 28 && Math.abs(pad.lat - proj.lat) < 7.5) {
+        desiredLat = pad.lat;
+        chasedFeature = true;
+        break;
+      }
+    }
+
+    // Or grab an active Mystery Item Box row ahead if unarmed!
+    if (!chasedFeature && !bot.weaponId && bot.rouletteTimer <= 0) {
+      let bestBox = null;
+      let bestScore = 30;
+      for (const box of arena.itemBoxes) {
+        if (!box.active) continue;
+        const bSpec = data.itemBoxSpecs[box.id];
+        if (!bSpec) continue;
+        const ds = (bSpec.s - proj.s + len) % len;
+        if (ds > 3 && ds < 26) {
+          const score = ds + Math.abs(bSpec.lat - proj.lat) * 0.8;
+          if (score < bestScore) {
+            bestScore = score;
+            bestBox = bSpec;
+          }
+        }
+      }
+      if (bestBox) desiredLat = bestBox.lat;
+    }
+
+    desiredLat = Math.max(-(data.halfWidth - 2.6), Math.min(data.halfWidth - 2.6, desiredLat));
+    const tx = aheadFrame.x + aheadFrame.rx * desiredLat;
+    const tz = aheadFrame.z + aheadFrame.rz * desiredLat;
+
+    const desiredHeading = Math.atan2(tx - bot.x, tz - bot.z);
+    const angleDiff = normalizeAngle(desiredHeading - bot.heading);
+    let steer = Math.max(-1, Math.min(1, angleDiff * 2.15));
+
+    // Avoid armed mines directly ahead on the track
+    for (const m of weapons.mines) {
+      if (!m.active || !m.armed || m.owner === bot) continue;
+      const dx = m.x - bot.x;
+      const dz = m.z - bot.z;
+      const d = Math.hypot(dx, dz);
+      if (d < p.mineAvoid) {
+        const toMine = normalizeAngle(Math.atan2(dx, dz) - bot.heading);
+        if (Math.abs(toMine) < 0.95) {
+          steer = toMine > 0 ? -1 : 1;
+        }
+      }
+    }
+
+    // Keep smoothly away from outer/inner guardrails
+    if (proj.lat > data.halfWidth - 3.2) steer = Math.min(steer, 0.75);
+    else if (proj.lat < -(data.halfWidth - 3.2)) steer = Math.max(steer, -0.75);
+
+    // Charge arcade drift mini-turbos through wide banked corners!
+    let drift = false;
+    if (brain.driftHoldTimer > 0) {
+      brain.driftHoldTimer -= dt;
+      drift = true;
+    } else if (Math.abs(angleDiff) > 0.42 && bot.speed > 18 && Math.random() < p.driftChance * dt * 2.8) {
+      brain.driftHoldTimer = 0.65 + Math.random() * 0.4;
+      drift = true;
+    }
+
+    // Gentle rubber-banding relative to the human player so races stay close & thrilling!
+    const player = allKarts.find((k) => k.isPlayer);
+    let speedMult = p.id === 'ace' ? 1.01 : p.id === 'pro' ? 0.97 : 0.93;
+    if (player && !bot.raceFinished) {
+      const gap = (bot.raceProgress || 0) - (player.raceProgress || 0);
+      if (gap < -42) {
+        speedMult = Math.min(1.11, speedMult + Math.min(0.11, (-gap - 42) * 0.0018));
+      } else if (gap > 38) {
+        speedMult = Math.max(0.87, speedMult - Math.min(0.1, (gap - 38) * 0.0016));
+      }
+    }
+    bot.aiSpeedMult = speedMult;
+
+    // Smart item usage during racing
+    let fire = false;
+    let boost = false;
+    if (bot.quickBoostCooldown <= 0 && Math.abs(angleDiff) < 0.24 && bot.speed > 16 && Math.random() < 0.04) {
+      boost = true;
+    }
+
+    if (bot.weaponId && bot.fireCooldown <= 0) {
+      const fx = Math.sin(bot.heading);
+      const fz = Math.cos(bot.heading);
+      let aheadTarget = null;
+      let aheadDist = Infinity;
+      let tailgater = false;
+
+      for (const other of allKarts) {
+        if (other === bot || !other.alive) continue;
+        const dx = other.x - bot.x;
+        const dz = other.z - bot.z;
+        const d = Math.hypot(dx, dz);
+        const dot = (dx * fx + dz * fz) / Math.max(0.1, d);
+        if (dot > 0.72 && d < aheadDist && d < p.fireRange) {
+          aheadDist = d;
+          aheadTarget = other;
+        }
+        if (dot < -0.45 && d < 16) {
+          tailgater = true;
+        }
+      }
+
+      if (bot.weaponId === 'nitro') {
+        if (Math.abs(angleDiff) < 0.26) fire = true;
+      } else if (bot.weaponId === 'shield') {
+        if (tailgater || bot.hp < 75 || (aheadTarget && aheadDist < 15)) fire = true;
+      } else if (bot.weaponId === 'mines') {
+        if (tailgater || Math.random() < 0.015) fire = true;
+      } else if (aheadTarget) {
+        const aimAngle = Math.abs(normalizeAngle(Math.atan2(aheadTarget.x - bot.x, aheadTarget.z - bot.z) - bot.heading));
+        const tol = bot.weaponId === 'rockets' ? 0.52 : bot.weaponId === 'spread' ? 0.34 : 0.24;
+        if (aimAngle < tol + p.aimError) fire = true;
+      }
+    }
+
+    const throttle = Math.abs(steer) > 0.9 && bot.speed > 26 ? 0.78 : 1.0;
+    return { throttle, steer, drift, driftJustPressed: false, fire, boost };
   }
 }

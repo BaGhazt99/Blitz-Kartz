@@ -1,8 +1,9 @@
 // Procedural Web Audio API synthesizer — zero external sound files required.
 
 export class SoundEngine {
-  constructor(initialMuted = false) {
+  constructor(initialMuted = false, initialVolume = 1.0) {
     this.muted = Boolean(initialMuted);
+    this.volume = Math.max(0, Math.min(1, Number.isFinite(initialVolume) ? initialVolume : 1.0));
     this.ctx = null;
     this.masterGain = null;
     this.compressor = null;
@@ -39,7 +40,7 @@ export class SoundEngine {
       this.compressor.connect(this.ctx.destination);
 
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.42;
+      this.masterGain.gain.value = this.muted ? 0 : 0.42 * this.volume;
       this.masterGain.connect(this.compressor);
 
       // Reusable 1.5s white noise buffer
@@ -105,7 +106,14 @@ export class SoundEngine {
   setMuted(muted) {
     this.muted = Boolean(muted);
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.42, this.ctx.currentTime, 0.03);
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.42 * this.volume, this.ctx.currentTime, 0.03);
+    }
+  }
+
+  setVolume(vol) {
+    this.volume = Math.max(0, Math.min(1, Number(vol) || 0));
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.42 * this.volume, this.ctx.currentTime, 0.03);
     }
   }
 
@@ -261,6 +269,14 @@ export class SoundEngine {
     const notes = [523, 659, 784, 1046];
     notes.forEach((n, idx) => {
       this._tone(n, n, idx === 3 ? 0.45 : 0.14, 'triangle', 0.2, idx * 0.11);
+    });
+  }
+
+  playUnlock() {
+    // Celebratory sparkling coin / legendary unlock chime!
+    const notes = [587, 740, 880, 1175, 1480];
+    notes.forEach((n, idx) => {
+      this._tone(n, n * 1.01, idx === 4 ? 0.38 : 0.11, 'triangle', 0.22, idx * 0.065);
     });
   }
 }

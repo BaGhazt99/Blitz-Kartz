@@ -2,18 +2,84 @@
 
 import * as THREE from 'three';
 import {
+  ACCENT_COLORS,
+  APP_VERSION,
   ARENA_HALF_SIZE,
   ARENA_THEMES,
+  BOOST_TRAILS,
+  CHARACTER_STYLES,
   CORNER_CUT,
+  KART_CHASSIS,
   KART_COLORS,
   KART_HATS,
+  KART_SKINS,
+  KART_SPOILERS,
+  KART_WHEELS,
+  SKIN_COLORS,
   WALL_POS,
   WEAPONS,
   WEAPON_ORDER,
   computeLevelFromXp,
   getColorById,
+  getItemPrice,
+  getShopItem,
+  isItemUnlocked,
+  normalizeBotCount,
+  normalizeGameMode,
+  normalizeLoadout,
+  normalizeThemeId,
 } from './config.js';
-import { getSortedStandings } from './state.js';
+import { getSortedStandings, isAccountDevAuthorized } from './state.js';
+import { ensureThumbnails, getItemThumbnail } from './thumbnails.js';
+import { formatRaceTime } from './race.js';
+
+const LOCK_SVG = `<svg class="lock-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10.5" width="16" height="10.5" rx="2.6" fill="currentColor"/><path d="M7.5 10.5V7.5a4.5 4.5 0 0 1 9 0v3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+const NONE_SVG = `<svg class="none-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="2.5"/><line x1="6.4" y1="17.6" x2="17.6" y2="6.4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+const COIN_SVG = `<svg class="coin-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ffd426" stroke="#1a1a2e" stroke-width="2.4"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#c97a00" stroke-width="1.8"/><path d="M12 7.5v9M9.8 10.2c0-1.1 1-1.8 2.2-1.8s2.2.7 2.2 1.8c0 1.4-2.2 1.5-2.2 2.9 0 1 .9 1.6 2.1 1.6" fill="none" stroke="#1a1a2e" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+const KEY_SVG = `<svg class="inline-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M11 12l9-9M16 7l3 3M19 4l2.5 2.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+const UNLOCK_SVG = `<svg class="inline-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M8 11V7.5a4 4 0 0 1 7.6-1.7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+
+function getTrailFlameSvg(tr, uidSuffix = '') {
+  if (tr?.isRainbow) {
+    const gid = `rbFlame${uidSuffix}`;
+    return `<svg class="trail-flame-svg" viewBox="0 0 28 28" aria-hidden="true">
+      <defs>
+        <linearGradient id="${gid}" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#ff3855"/>
+          <stop offset="28%" stop-color="#ffd426"/>
+          <stop offset="56%" stop-color="#22e564"/>
+          <stop offset="80%" stop-color="#00e5ff"/>
+          <stop offset="100%" stop-color="#a855f7"/>
+        </linearGradient>
+      </defs>
+      <path d="M15.2 2.5C15.2 8.2 9.4 9.5 9.4 15.2c0 1.2.4 2.2 1 3-1.4-.6-2.4-2-2.4-3.7 0-1.6.7-3 1.6-4.1C6.2 12 4.5 15 4.5 18.2 4.5 22.8 8.7 26 14 26s9.5-3.4 9.5-8.4c0-4.8-3.4-8.4-5.4-10.8-.2 2-1.1 3.3-2.3 3.9.9-2.2 1-5.4-.6-8.2z" fill="url(#${gid})" stroke="#1a1a2e" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M14 23.2c2.4 0 4.2-1.6 4.2-3.9 0-1.8-1.1-3.1-2.2-4.3-.3 1.4-1.3 2.1-2.2 2.6-.1-1-.1-2-.7-3-1.5 1.3-3.1 2.9-3.1 5 0 2.1 1.7 3.6 4 3.6z" fill="#ffffff" opacity="0.88"/>
+    </svg>`;
+  }
+  const color = tr?.hex || '#00e5ff';
+  return `<svg class="trail-flame-svg" viewBox="0 0 28 28" aria-hidden="true">
+    <path d="M15.2 2.5C15.2 8.2 9.4 9.5 9.4 15.2c0 1.2.4 2.2 1 3-1.4-.6-2.4-2-2.4-3.7 0-1.6.7-3 1.6-4.1C6.2 12 4.5 15 4.5 18.2 4.5 22.8 8.7 26 14 26s9.5-3.4 9.5-8.4c0-4.8-3.4-8.4-5.4-10.8-.2 2-1.1 3.3-2.3 3.9.9-2.2 1-5.4-.6-8.2z" fill="${color}" stroke="#1a1a2e" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M14 23.2c2.4 0 4.2-1.6 4.2-3.9 0-1.8-1.1-3.1-2.2-4.3-.3 1.4-1.3 2.1-2.2 2.6-.1-1-.1-2-.7-3-1.5 1.3-3.1 2.9-3.1 5 0 2.1 1.7 3.6 4 3.6z" fill="#ffffff" opacity="0.82"/>
+  </svg>`;
+}
+
+function getPreviewVisualHtml(category, item, sizeClass = '') {
+  if (!item) return '';
+  if (category === 'trail') {
+    return getTrailFlameSvg(item, sizeClass === 'buy-thumb' ? 'Modal' : item.id);
+  }
+  if (item.id === 'none' && (category === 'hat' || category === 'spoiler')) {
+    return NONE_SVG;
+  }
+  const url = getItemThumbnail(category, item.id);
+  if (url) {
+    return `<img class="thumb-3d${sizeClass ? ' ' + sizeClass : ''}" src="${url}" alt="" draggable="false">`;
+  }
+  if (item.hex) {
+    return `<span class="buy-color-preview" style="background:${item.hex}"></span>`;
+  }
+  return `<span class="thumb-placeholder" aria-hidden="true"></span>`;
+}
 
 const WEAPON_SVGS = {
   rockets: `<svg viewBox="0 0 48 48"><path d="M24 4c7 8 10 18 10 26l-10-4-10 4c0-8 3-18 10-26z" fill="#ff3b30" stroke="#fff" stroke-width="2.5"/><path d="M24 4c3 4 5 8 6 12H18c1-4 3-8 6-12z" fill="#fff"/><path d="M14 26l-6 8 8-2zm20 0l6 8-8-2z" fill="#ffca28"/><path d="M20 34l4 10 4-10z" fill="#ff9f1c"/></svg>`,
@@ -111,18 +177,72 @@ export class UIController {
     this.lobbyGuestWait = document.getElementById('lobby-guest-wait');
     this.btnLobbyStart = document.getElementById('btn-lobby-start');
     this.podiumXpPill = document.getElementById('podium-xp-pill');
+    this.podiumCoinsPill = document.getElementById('podium-coins-pill');
+    this.podiumCoinsBreakdown = document.getElementById('podium-coins-breakdown');
 
-    // Menu inputs
+    // Garage coins, settings, shop buy modal & hidden dev menu elements
+    this.garageCoinsVal = document.getElementById('garage-coins-val');
+    this.btnSettings = document.getElementById('btn-settings');
+    this.buyModal = document.getElementById('buy-modal');
+    this.buyModalTitle = document.getElementById('buy-modal-title');
+    this.buyModalTier = document.getElementById('buy-modal-tier');
+    this.buyModalItem = document.getElementById('buy-modal-item');
+    this.buyModalDesc = document.getElementById('buy-modal-desc');
+    this.buyModalPrice = document.getElementById('buy-modal-price');
+    this.buyModalWallet = document.getElementById('buy-modal-wallet');
+    this.buyModalError = document.getElementById('buy-modal-error');
+    this.btnBuyConfirm = document.getElementById('btn-buy-confirm');
+    this.btnBuyCancel = document.getElementById('btn-buy-cancel');
+    this.pendingPurchase = null;
+
+    this.settingsModal = document.getElementById('settings-modal');
+    this.inputSfxVol = document.getElementById('input-sfx-vol');
+    this.sfxVolVal = document.getElementById('sfx-vol-val');
+    this.graphicsQualityGroup = document.getElementById('graphics-quality-group');
+    this.touchSizeGroup = document.getElementById('touch-size-group');
+    this.btnOpenDevQuick = document.getElementById('btn-open-dev-quick');
+    this.settingsVersionBtn = document.getElementById('settings-version');
+    this.versionTapCount = 0;
+    this.versionLastTap = 0;
+
+    this.devAuthModal = document.getElementById('dev-auth-modal');
+    this.inputDevPass = document.getElementById('input-dev-pass');
+    this.devAuthError = document.getElementById('dev-auth-error');
+    this.devMenuModal = document.getElementById('dev-menu-modal');
+    this.devMenuStatus = document.getElementById('dev-menu-status');
+    this.btnDevBindAccount = document.getElementById('btn-dev-bind-account');
+
+    // Garage tabs & panels
+    this.garageTabBtns = document.querySelectorAll('.garage-tab');
+    this.gpanelPlay = document.getElementById('gpanel-play');
+    this.gpanelChar = document.getElementById('gpanel-char');
+    this.gpanelKart = document.getElementById('gpanel-kart');
+
+    // Menu inputs & customization grids
     this.nicknameInput = document.getElementById('input-nickname');
-    this.colorGrid = document.getElementById('color-grid');
+    this.charStyleGrid = document.getElementById('char-style-grid');
+    this.skinColorGrid = document.getElementById('skin-color-grid');
+    this.suitColorGrid = document.getElementById('suit-color-grid');
     this.hatGrid = document.getElementById('hat-grid');
+    this.kartSkinGrid = document.getElementById('kart-skin-grid');
+    this.chassisGrid = document.getElementById('chassis-grid');
+    this.colorGrid = document.getElementById('color-grid');
+    this.accentColorGrid = document.getElementById('accent-color-grid');
+    this.wheelsGrid = document.getElementById('wheels-grid');
+    this.spoilerGrid = document.getElementById('spoiler-grid');
+    this.trailGrid = document.getElementById('trail-grid');
     this.themeGrid = document.getElementById('theme-grid');
     this.botCountBtns = document.getElementById('bot-count-group');
     this.btnPlay = document.getElementById('btn-play');
 
     // HUD elements
     this.hudTimer = document.getElementById('hud-timer');
+    this.hudLapPill = document.getElementById('hud-lap-pill');
+    this.hudKdStrip = document.getElementById('hud-kd-strip');
+    this.raceWrongWay = document.getElementById('race-wrong-way');
     this.hudRank = document.getElementById('hud-rank');
+    this.lastLapStr = '';
+    this.activeRace = null;
     this.hudKills = document.getElementById('hud-kills');
     this.hudDeaths = document.getElementById('hud-deaths');
     this.hudStreak = document.getElementById('hud-streak');
@@ -176,6 +296,7 @@ export class UIController {
 
     this.tmpProj = new THREE.Vector3();
     this.tmpFwd = new THREE.Vector3();
+    this.boostLineAlpha = 0;
 
     this._buildMenuControls();
     this._bindButtons();
@@ -185,54 +306,382 @@ export class UIController {
     if (this.touchItemIcon) this.touchItemIcon.innerHTML = EMPTY_ITEM_SVG;
   }
 
+  _buildSwatchGrid(container, category, items, getSelectedId, onEquip) {
+    if (!container) return;
+    container.innerHTML = '';
+    const cfg = this.state.playerConfig;
+    const activeId = getSelectedId();
+    for (const item of items) {
+      const unlocked = isItemUnlocked(cfg, category, item.id);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.val = item.id;
+      btn.dataset.cat = category;
+      btn.className = 'swatch-btn' + (item.id === activeId ? ' active' : '') + (unlocked ? '' : ' locked');
+      btn.style.background = item.hex;
+      btn.title = unlocked ? item.label : `${item.label} — ${item.price} Coins (Locked)`;
+      btn.setAttribute('aria-label', btn.title);
+      btn.innerHTML = unlocked ? '' : `<span class="swatch-lock" aria-hidden="true">${LOCK_SVG}</span>`;
+      btn.addEventListener('click', () => {
+        if (!isItemUnlocked(this.state.playerConfig, category, item.id)) {
+          this.openBuyModal(category, item, onEquip);
+          return;
+        }
+        onEquip(item.id);
+        this.syncCustomizationUI();
+      });
+      container.appendChild(btn);
+    }
+  }
+
+  _renderChipInner(category, item, unlocked, extraClass = '') {
+    const isWide = extraClass.includes('chip-wide');
+    const previewHtml = getPreviewVisualHtml(category, item);
+    const lockBadge = unlocked ? '' : `<span class="lock-price-tag">${LOCK_SVG}<span>${item.price}</span></span>`;
+    const labelText = item.shortLabel || item.label;
+    if (isWide) {
+      return `<span class="chip-icon">${previewHtml}</span><span class="chip-meta"><span class="chip-label">${labelText}</span>${lockBadge}</span>`;
+    }
+    return `<span class="chip-icon">${previewHtml}</span><span class="chip-label">${labelText}</span>${lockBadge}`;
+  }
+
+  _buildChipGrid(container, category, items, getSelectedId, onEquip, extraClass = '') {
+    if (!container) return;
+    container.innerHTML = '';
+    const cfg = this.state.playerConfig;
+    const activeId = getSelectedId();
+    for (const item of items) {
+      const unlocked = isItemUnlocked(cfg, category, item.id);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.val = item.id;
+      btn.dataset.cat = category;
+      btn.className = `chip-btn${extraClass ? ' ' + extraClass : ''}${item.id === activeId ? ' active' : ''}${unlocked ? '' : ' locked'}`;
+      btn.title = unlocked ? item.label : `${item.label} — ${item.price} Coins (Locked)`;
+      btn.innerHTML = this._renderChipInner(category, item, unlocked, extraClass);
+      btn.addEventListener('click', () => {
+        if (!isItemUnlocked(this.state.playerConfig, category, item.id)) {
+          this.openBuyModal(category, item, onEquip);
+          return;
+        }
+        onEquip(item.id);
+        this.syncCustomizationUI();
+      });
+      container.appendChild(btn);
+    }
+  }
+
+  _renderSkinCardInner(skin, unlocked) {
+    const previewHtml = getPreviewVisualHtml('kartSkin', skin, 'skin-thumb');
+    const tierHtml = skin.tier ? `<span class="legendary-tag">${skin.tier}</span>` : '';
+    const lockHtml = unlocked ? '' : `<span class="lock-price-tag">${LOCK_SVG}<span>${skin.price.toLocaleString()}</span></span>`;
+    return `<span class="skin-thumb-wrap">${previewHtml}</span><span class="skin-card-meta"><span class="skin-card-title">${skin.shortLabel || skin.label}</span><span class="skin-card-badges">${tierHtml}${lockHtml}</span></span>`;
+  }
+
+  _buildKartSkinGrid(onEquip) {
+    if (!this.kartSkinGrid) return;
+    this.kartSkinGrid.innerHTML = '';
+    const cfg = this.state.playerConfig;
+    const activeId = cfg.kart.skin || 'none';
+    for (const skin of KART_SKINS) {
+      const unlocked = isItemUnlocked(cfg, 'kartSkin', skin.id);
+      const isLeg = skin.id === 'prism_nova';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.val = skin.id;
+      btn.dataset.cat = 'kartSkin';
+      btn.className =
+        'skin-card' +
+        (isLeg ? ' legendary' : '') +
+        (skin.id === activeId ? ' active' : '') +
+        (unlocked ? '' : ' locked');
+      btn.innerHTML = this._renderSkinCardInner(skin, unlocked);
+      btn.title = unlocked ? skin.label : `${skin.label} — ${skin.price.toLocaleString()} Coins (Locked)`;
+      btn.addEventListener('click', () => {
+        if (!isItemUnlocked(this.state.playerConfig, 'kartSkin', skin.id)) {
+          this.openBuyModal('kartSkin', skin, onEquip);
+          return;
+        }
+        onEquip(skin.id);
+        this.syncCustomizationUI();
+      });
+      this.kartSkinGrid.appendChild(btn);
+    }
+  }
+
+  openBuyModal(category, item, onEquipAfterBuy) {
+    if (!this.buyModal) return;
+    if (category === 'charStyle' || category === 'hat') ensureThumbnails('char');
+    else if (category === 'kartSkin' || category === 'chassis' || category === 'wheels' || category === 'spoiler') ensureThumbnails('kart');
+
+    const price = getItemPrice(category, item.id);
+    const coins = Math.max(0, Math.floor(Number(this.state.playerConfig.coins) || 0));
+    const canAfford = coins >= price;
+    this.pendingPurchase = { category, item, price, onEquipAfterBuy };
+
+    if (this.buyModalTitle) this.buyModalTitle.textContent = item.tier ? 'UNLOCK SPECIAL SKIN' : 'UNLOCK ITEM';
+    if (this.buyModalTier) {
+      this.buyModalTier.textContent = item.tier ? `${item.tier} EDITION` : '';
+      this.buyModalTier.classList.toggle('hidden', !item.tier);
+    }
+    if (this.buyModalItem) {
+      const previewHtml = getPreviewVisualHtml(category, item, 'buy-thumb');
+      this.buyModalItem.innerHTML = `<span class="buy-modal-preview">${previewHtml}</span><span>${this._esc(item.label)}</span>`;
+    }
+    if (this.buyModalDesc) {
+      this.buyModalDesc.textContent = item.desc || '';
+      this.buyModalDesc.classList.toggle('hidden', !item.desc);
+    }
+    if (this.buyModalPrice) this.buyModalPrice.textContent = price.toLocaleString();
+    if (this.buyModalWallet) this.buyModalWallet.textContent = `Balance: ${coins.toLocaleString()}`;
+    if (this.buyModalError) {
+      if (!canAfford) {
+        this.buyModalError.textContent = `Need ${(price - coins).toLocaleString()} more Blitz Coins! Play matches to earn coins.`;
+        this.buyModalError.classList.remove('hidden');
+      } else {
+        this.buyModalError.classList.add('hidden');
+      }
+    }
+    if (this.btnBuyConfirm) {
+      this.btnBuyConfirm.disabled = !canAfford;
+      this.btnBuyConfirm.textContent = canAfford ? `UNLOCK (${price.toLocaleString()})` : 'NOT ENOUGH COINS';
+    }
+    this.buyModal.classList.remove('hidden');
+  }
+
+  closeBuyModal() {
+    this.pendingPurchase = null;
+    this.buyModal?.classList.add('hidden');
+  }
+
+  updateCoinsUI() {
+    const coins = Math.max(0, Math.floor(Number(this.state.playerConfig.coins) || 0));
+    if (this.garageCoinsVal) {
+      this.garageCoinsVal.textContent = coins.toLocaleString();
+    }
+  }
+
+  setGarageTab(tabId) {
+    const active = tabId === 'char' || tabId === 'kart' ? tabId : 'play';
+    if (active === 'char' || active === 'kart') {
+      ensureThumbnails(active);
+      this.syncCustomizationUI();
+    }
+    this.garageTabBtns.forEach((btn) => {
+      const on = btn.dataset.gtab === active;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    this.gpanelPlay?.classList.toggle('hidden', active !== 'play');
+    this.gpanelChar?.classList.toggle('hidden', active !== 'char');
+    this.gpanelKart?.classList.toggle('hidden', active !== 'kart');
+  }
+
+  syncCustomizationUI() {
+    const cfg = this.state.playerConfig;
+    const l = normalizeLoadout(cfg, cfg.colorId, cfg.hatId);
+    cfg.character = l.character;
+    cfg.kart = l.kart;
+    cfg.colorId = l.kart.primaryColor;
+    cfg.hatId = l.character.hat;
+
+    this.updateCoinsUI();
+
+    const syncSwatches = (container, category, selectedVal) => {
+      if (!container) return;
+      for (const el of container.children) {
+        const id = el.dataset.val;
+        const unlocked = isItemUnlocked(cfg, category, id);
+        const item = getShopItem(category, id);
+        el.classList.toggle('active', id === selectedVal);
+        el.classList.toggle('locked', !unlocked);
+        el.title = unlocked ? (item?.label || id) : `${item?.label || id} — ${item?.price || 0} Coins (Locked)`;
+        el.innerHTML = unlocked ? '' : `<span class="swatch-lock" aria-hidden="true">${LOCK_SVG}</span>`;
+      }
+    };
+
+    const syncChips = (container, category, selectedVal, extraClass = '') => {
+      if (!container) return;
+      for (const el of container.children) {
+        const id = el.dataset.val;
+        const unlocked = isItemUnlocked(cfg, category, id);
+        const item = getShopItem(category, id);
+        el.classList.toggle('active', id === selectedVal);
+        el.classList.toggle('locked', !unlocked);
+        if (item) {
+          el.title = unlocked ? item.label : `${item.label} — ${item.price} Coins (Locked)`;
+          el.innerHTML = this._renderChipInner(category, item, unlocked, extraClass);
+        }
+      }
+    };
+
+    syncChips(this.charStyleGrid, 'charStyle', l.character.style);
+    syncSwatches(this.skinColorGrid, 'skinColor', l.character.skinColor);
+    syncSwatches(this.suitColorGrid, 'suitColor', l.character.suitColor);
+    syncChips(this.hatGrid, 'hat', l.character.hat);
+
+    // Sync Special / Legendary Kart Skin cards
+    if (this.kartSkinGrid) {
+      for (const el of this.kartSkinGrid.children) {
+        const id = el.dataset.val;
+        const skin = getShopItem('kartSkin', id);
+        const unlocked = isItemUnlocked(cfg, 'kartSkin', id);
+        el.classList.toggle('active', id === l.kart.skin);
+        el.classList.toggle('locked', !unlocked);
+        if (skin) {
+          el.title = unlocked ? skin.label : `${skin.label} — ${skin.price.toLocaleString()} Coins (Locked)`;
+          el.innerHTML = this._renderSkinCardInner(skin, unlocked);
+        }
+      }
+    }
+
+    syncChips(this.chassisGrid, 'chassis', l.kart.chassis, 'chip-wide');
+    syncSwatches(this.colorGrid, 'primaryColor', l.kart.primaryColor);
+    syncSwatches(this.accentColorGrid, 'accentColor', l.kart.accentColor);
+    syncChips(this.wheelsGrid, 'wheels', l.kart.wheels);
+    syncChips(this.spoilerGrid, 'spoiler', l.kart.spoiler);
+
+    if (this.trailGrid) {
+      for (const el of this.trailGrid.children) {
+        const id = el.dataset.val;
+        const tr = getShopItem('trail', id);
+        const unlocked = isItemUnlocked(cfg, 'trail', id);
+        el.classList.toggle('active', id === l.kart.trail);
+        el.classList.toggle('locked', !unlocked);
+        if (tr) {
+          el.title = unlocked ? tr.label : `${tr.label} — ${tr.price} Coins (Locked)`;
+          const lockBadge = unlocked ? '' : `<span class="lock-price-tag">${LOCK_SVG}<span>${tr.price}</span></span>`;
+          el.innerHTML = `<span class="trail-icon">${getTrailFlameSvg(tr, tr.id)}</span><span>${tr.shortLabel || tr.label}</span>${lockBadge}`;
+        }
+      }
+    }
+  }
+
   _buildMenuControls() {
     const cfg = this.state.playerConfig;
+    const initLoadout = normalizeLoadout(cfg, cfg.colorId, cfg.hatId);
+    cfg.character = initLoadout.character;
+    cfg.kart = initLoadout.kart;
+    cfg.colorId = initLoadout.kart.primaryColor;
+    cfg.hatId = initLoadout.character.hat;
+
     this.nicknameInput.value = cfg.nickname;
     this.nicknameInput.addEventListener('input', () => {
       cfg.nickname = this.nicknameInput.value.toUpperCase().slice(0, 12);
       this.callbacks.onConfigChange?.(cfg);
     });
 
-    // Color swatches
-    this.colorGrid.innerHTML = '';
-    for (const col of KART_COLORS) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'swatch-btn' + (col.id === cfg.colorId ? ' active' : '');
-      btn.style.background = col.hex;
-      btn.title = col.label;
-      btn.setAttribute('aria-label', col.label);
+    // Garage top-level tabs: Play / Character / Kart
+    this.garageTabBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
-        cfg.colorId = col.id;
-        for (const el of this.colorGrid.children) el.classList.remove('active');
-        btn.classList.add('active');
-        this.callbacks.onConfigChange?.(cfg);
+        this.setGarageTab(btn.dataset.gtab);
+        this.callbacks.onUiTabClick?.();
       });
-      this.colorGrid.appendChild(btn);
+    });
+
+    // CHARACTER TAB controls
+    this._buildChipGrid(this.charStyleGrid, 'charStyle', CHARACTER_STYLES, () => cfg.character.style, (id) => {
+      cfg.character.style = id;
+      this.callbacks.onConfigChange?.(cfg, 'character');
+    });
+    this._buildSwatchGrid(this.skinColorGrid, 'skinColor', SKIN_COLORS, () => cfg.character.skinColor, (id) => {
+      cfg.character.skinColor = id;
+      this.callbacks.onConfigChange?.(cfg, 'character');
+    });
+    this._buildSwatchGrid(this.suitColorGrid, 'suitColor', KART_COLORS, () => cfg.character.suitColor, (id) => {
+      cfg.character.suitColor = id;
+      this.callbacks.onConfigChange?.(cfg, 'character');
+    });
+    this._buildChipGrid(this.hatGrid, 'hat', KART_HATS, () => cfg.character.hat, (id) => {
+      cfg.character.hat = id;
+      cfg.hatId = id;
+      this.callbacks.onConfigChange?.(cfg, 'character');
+    });
+
+    // KART TAB controls (Special Edition Skin + Chassis + Paints + Wheels + Spoiler + Trail)
+    this._buildKartSkinGrid((id) => {
+      cfg.kart.skin = id;
+      this.callbacks.onConfigChange?.(cfg, id === 'prism_nova' ? 'trail' : 'kart');
+    });
+    this._buildChipGrid(this.chassisGrid, 'chassis', KART_CHASSIS, () => cfg.kart.chassis, (id) => {
+      cfg.kart.chassis = id;
+      this.callbacks.onConfigChange?.(cfg, 'kart');
+    }, 'chip-wide');
+    this._buildSwatchGrid(this.colorGrid, 'primaryColor', KART_COLORS, () => cfg.kart.primaryColor, (id) => {
+      cfg.kart.primaryColor = id;
+      cfg.kart.skin = 'none';
+      cfg.colorId = id;
+      this.callbacks.onConfigChange?.(cfg, 'kart');
+    });
+    this._buildSwatchGrid(this.accentColorGrid, 'accentColor', ACCENT_COLORS, () => cfg.kart.accentColor, (id) => {
+      cfg.kart.accentColor = id;
+      this.callbacks.onConfigChange?.(cfg, 'kart');
+    });
+    this._buildChipGrid(this.wheelsGrid, 'wheels', KART_WHEELS, () => cfg.kart.wheels, (id) => {
+      cfg.kart.wheels = id;
+      this.callbacks.onConfigChange?.(cfg, 'kart');
+    });
+    this._buildChipGrid(this.spoilerGrid, 'spoiler', KART_SPOILERS, () => cfg.kart.spoiler, (id) => {
+      cfg.kart.spoiler = id;
+      this.callbacks.onConfigChange?.(cfg, 'kart');
+    });
+
+    // Boost Trail pill picker (crisp SVG flames)
+    if (this.trailGrid) {
+      this.trailGrid.innerHTML = '';
+      for (const tr of BOOST_TRAILS) {
+        const unlocked = isItemUnlocked(cfg, 'trail', tr.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.val = tr.id;
+        btn.dataset.cat = 'trail';
+        btn.className = 'trail-btn' + (tr.id === cfg.kart.trail ? ' active' : '') + (unlocked ? '' : ' locked');
+        btn.title = unlocked ? tr.label : `${tr.label} — ${tr.price} Coins (Locked)`;
+        const lockBadge = unlocked ? '' : `<span class="lock-price-tag">${LOCK_SVG}<span>${tr.price}</span></span>`;
+        btn.innerHTML = `<span class="trail-icon">${getTrailFlameSvg(tr, tr.id)}</span><span>${tr.shortLabel || tr.label}</span>${lockBadge}`;
+        btn.addEventListener('click', () => {
+          const onEquip = (id) => {
+            cfg.kart.trail = id;
+            this.callbacks.onConfigChange?.(cfg, 'trail');
+          };
+          if (!isItemUnlocked(this.state.playerConfig, 'trail', tr.id)) {
+            this.openBuyModal('trail', tr, onEquip);
+            return;
+          }
+          onEquip(tr.id);
+          this.syncCustomizationUI();
+        });
+        this.trailGrid.appendChild(btn);
+      }
     }
 
-    // Hat toppers
-    this.hatGrid.innerHTML = '';
-    for (const hat of KART_HATS) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'chip-btn' + (hat.id === cfg.hatId ? ' active' : '');
-      btn.innerHTML = `<span class="chip-icon">${hat.icon}</span><span>${hat.label}</span>`;
-      btn.addEventListener('click', () => {
-        cfg.hatId = hat.id;
-        for (const el of this.hatGrid.children) el.classList.remove('active');
-        btn.classList.add('active');
-        this.callbacks.onConfigChange?.(cfg);
-      });
-      this.hatGrid.appendChild(btn);
+    // Idle pre-warm 3D thumbnails in the background so switching to Character / Kart is instant
+    const warmThumbs = () => {
+      if (ensureThumbnails('all')) {
+        this.syncCustomizationUI();
+      }
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(warmThumbs, { timeout: 650 });
+    } else {
+      setTimeout(warmThumbs, 280);
     }
 
-    // Arena theme cards
+    // Settings controls initialization
+    if (this.settingsVersionBtn) {
+      this.settingsVersionBtn.textContent = APP_VERSION;
+    }
+    this.syncSettingsUI();
+    this.updateCoinsUI();
+
+    // Arena theme cards (Sunny Stadium, Neon Rooftop, Outer Space)
+    const themeKeys = ['sunny', 'neon', 'space'];
     this.themeGrid.innerHTML = '';
-    for (const key of ['sunny', 'neon']) {
+    for (const key of themeKeys) {
       const theme = ARENA_THEMES[key];
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.dataset.theme = key;
       btn.className = `theme-btn theme-${key}` + (key === cfg.theme ? ' active' : '');
       btn.innerHTML = `<span class="theme-dot"></span><span>${theme.label}</span>`;
       btn.addEventListener('click', () => {
@@ -244,13 +693,14 @@ export class UIController {
       this.themeGrid.appendChild(btn);
     }
 
-    // Bot count selector
+    // Bot count selector (2, 4, 6 — default 4)
+    cfg.botCount = normalizeBotCount(cfg.botCount);
     if (this.botCountBtns) {
       for (const btn of this.botCountBtns.querySelectorAll('button')) {
         const val = Number(btn.dataset.bots);
         btn.classList.toggle('active', val === cfg.botCount);
         btn.addEventListener('click', () => {
-          cfg.botCount = val;
+          cfg.botCount = normalizeBotCount(val);
           for (const b of this.botCountBtns.querySelectorAll('button')) b.classList.remove('active');
           btn.classList.add('active');
           this.callbacks.onConfigChange?.(cfg);
@@ -266,10 +716,10 @@ export class UIController {
       });
     }
 
-    // Lobby host theme buttons
+    // Lobby host theme buttons (Sunny Stadium, Neon Rooftop, Outer Space)
     if (this.lobbyThemeGrid) {
       this.lobbyThemeGrid.innerHTML = '';
-      for (const key of ['sunny', 'neon']) {
+      for (const key of themeKeys) {
         const theme = ARENA_THEMES[key];
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -283,16 +733,17 @@ export class UIController {
       }
     }
 
-    // Game Mode selector (FFA vs CTF)
+    // Game Mode selector (FFA vs CTF vs Racing)
+    cfg.gameMode = normalizeGameMode(cfg.gameMode);
     if (this.gamemodeGrid) {
       for (const btn of this.gamemodeGrid.querySelectorAll('button')) {
         const gm = btn.dataset.gamemode;
-        btn.classList.toggle('active', gm === (cfg.gameMode || 'ffa'));
+        btn.classList.toggle('active', gm === cfg.gameMode);
         btn.addEventListener('click', () => {
-          cfg.gameMode = gm;
+          cfg.gameMode = normalizeGameMode(gm);
           for (const b of this.gamemodeGrid.querySelectorAll('button')) b.classList.remove('active');
           btn.classList.add('active');
-          this.callbacks.onGameModeChange?.(gm);
+          this.callbacks.onGameModeChange?.(cfg.gameMode);
         });
       }
     }
@@ -361,6 +812,169 @@ export class UIController {
     document.getElementById('btn-dismiss-rotate')?.addEventListener('click', () => {
       this.rotateOverlay.classList.add('dismissed');
     });
+
+    // Unlock Item Shop Modal buttons
+    this.btnBuyCancel?.addEventListener('click', () => this.closeBuyModal());
+    this.btnBuyConfirm?.addEventListener('click', () => {
+      if (!this.pendingPurchase) return;
+      const { category, item, price, onEquipAfterBuy } = this.pendingPurchase;
+      const ok = this.callbacks.onPurchaseItem?.(category, item.id, price);
+      if (ok) {
+        onEquipAfterBuy?.(item.id);
+        this.closeBuyModal();
+        this.syncCustomizationUI();
+      }
+    });
+
+    // Settings Modal
+    this.btnSettings?.addEventListener('click', () => {
+      this.syncSettingsUI();
+      this.settingsModal?.classList.remove('hidden');
+      this.callbacks.onUiTabClick?.();
+    });
+    document.getElementById('btn-settings-close')?.addEventListener('click', () => {
+      this.settingsModal?.classList.add('hidden');
+    });
+    this.inputSfxVol?.addEventListener('input', () => {
+      const pct = Math.max(0, Math.min(100, Number(this.inputSfxVol.value) || 0));
+      if (this.sfxVolVal) this.sfxVolVal.textContent = `${pct}%`;
+      this.state.playerConfig.settings.sfxVolume = pct / 100;
+      this.callbacks.onSettingsChange?.(this.state.playerConfig.settings);
+    });
+    this.graphicsQualityGroup?.querySelectorAll('button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.state.playerConfig.settings.graphicsQuality = btn.dataset.quality;
+        this.syncSettingsUI();
+        this.callbacks.onSettingsChange?.(this.state.playerConfig.settings);
+        this.callbacks.onUiTabClick?.();
+      });
+    });
+    this.touchSizeGroup?.querySelectorAll('button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.state.playerConfig.settings.touchSize = btn.dataset.tsize;
+        this.syncSettingsUI();
+        this.callbacks.onSettingsChange?.(this.state.playerConfig.settings);
+        this.callbacks.onUiTabClick?.();
+      });
+    });
+
+    // Hidden 7-tap version trigger for Developer Menu
+    this.settingsVersionBtn?.addEventListener('click', () => {
+      const now = performance.now();
+      if (now - this.versionLastTap > 4000) this.versionTapCount = 0;
+      this.versionLastTap = now;
+      this.versionTapCount += 1;
+      if (this.versionTapCount >= 7) {
+        this.versionTapCount = 0;
+        this.callbacks.onDevTrigger?.();
+      }
+    });
+
+    // Discreet DEV button (shown automatically when signed-in Google account is Dev-bound)
+    this.btnOpenDevQuick?.addEventListener('click', () => {
+      this.settingsModal?.classList.add('hidden');
+      this.openDevMenu();
+    });
+
+    // Developer Access Passcode Modal
+    const submitPass = async () => {
+      const pass = this.inputDevPass?.value || '';
+      const ok = await this.callbacks.onDevPasscodeSubmit?.(pass);
+      if (ok) {
+        if (this.inputDevPass) this.inputDevPass.value = '';
+        this.devAuthError?.classList.add('hidden');
+        this.devAuthModal?.classList.add('hidden');
+        this.openDevMenu();
+      } else if (this.devAuthError) {
+        this.devAuthError.textContent = 'Incorrect passcode.';
+        this.devAuthError.classList.remove('hidden');
+      }
+    };
+    document.getElementById('btn-dev-auth-submit')?.addEventListener('click', submitPass);
+    this.inputDevPass?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submitPass();
+    });
+    document.getElementById('btn-dev-auth-cancel')?.addEventListener('click', () => {
+      if (this.inputDevPass) this.inputDevPass.value = '';
+      this.devAuthError?.classList.add('hidden');
+      this.devAuthModal?.classList.add('hidden');
+    });
+
+    // Developer Menu actions
+    document.getElementById('btn-dev-close')?.addEventListener('click', () => {
+      this.devMenuModal?.classList.add('hidden');
+    });
+    document.getElementById('btn-dev-unlock-all')?.addEventListener('click', () => {
+      const msg = this.callbacks.onDevUnlockAll?.();
+      this.setDevStatus(msg || 'All customizations unlocked!');
+    });
+    document.getElementById('btn-dev-add-coins')?.addEventListener('click', () => {
+      const msg = this.callbacks.onDevAddCoins?.(10000);
+      this.setDevStatus(msg || '+10,000 Coins added!');
+    });
+    document.getElementById('btn-dev-reset-coins')?.addEventListener('click', () => {
+      const msg = this.callbacks.onDevResetCoins?.();
+      this.setDevStatus(msg || 'Coins reset to 0.');
+    });
+    document.getElementById('btn-dev-lock-all')?.addEventListener('click', () => {
+      const msg = this.callbacks.onDevLockAll?.();
+      this.setDevStatus(msg || 'Shop reset to starter items.');
+    });
+    this.btnDevBindAccount?.addEventListener('click', () => {
+      const res = this.callbacks.onDevToggleBindAccount?.();
+      if (res) this.setDevStatus(res.message, !res.ok);
+      this.syncSettingsUI();
+    });
+  }
+
+  syncSettingsUI() {
+    const s = this.state.playerConfig.settings || { sfxVolume: 1, graphicsQuality: 'high', touchSize: 'normal' };
+    const pct = Math.round((s.sfxVolume ?? 1) * 100);
+    if (this.inputSfxVol) this.inputSfxVol.value = String(pct);
+    if (this.sfxVolVal) this.sfxVolVal.textContent = `${pct}%`;
+    this.graphicsQualityGroup?.querySelectorAll('button').forEach((b) => {
+      b.classList.toggle('active', b.dataset.quality === (s.graphicsQuality || 'high'));
+    });
+    this.touchSizeGroup?.querySelectorAll('button').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tsize === (s.touchSize || 'normal'));
+    });
+    const isBound = isAccountDevAuthorized(this.state.auth, this.state.playerConfig);
+    this.btnOpenDevQuick?.classList.toggle('hidden', !isBound);
+    if (this.btnDevBindAccount) {
+      this.btnDevBindAccount.innerHTML = isBound
+        ? `${UNLOCK_SVG}<span>UNBIND DEV ACCESS FROM ACCOUNT</span>`
+        : `${KEY_SVG}<span>BIND DEV ACCESS TO MY ACCOUNT</span>`;
+    }
+  }
+
+  openDevAuthModal() {
+    this.settingsModal?.classList.add('hidden');
+    if (this.inputDevPass) this.inputDevPass.value = '';
+    this.devAuthError?.classList.add('hidden');
+    this.devAuthModal?.classList.remove('hidden');
+    setTimeout(() => this.inputDevPass?.focus(), 40);
+  }
+
+  openDevMenu() {
+    this.settingsModal?.classList.add('hidden');
+    this.devAuthModal?.classList.add('hidden');
+    this.devMenuStatus?.classList.add('hidden');
+    this.syncSettingsUI();
+    this.devMenuModal?.classList.remove('hidden');
+  }
+
+  closeAllPopups() {
+    this.closeBuyModal();
+    this.settingsModal?.classList.add('hidden');
+    this.devAuthModal?.classList.add('hidden');
+    this.devMenuModal?.classList.add('hidden');
+  }
+
+  setDevStatus(msg, isError = false) {
+    if (!this.devMenuStatus) return;
+    this.devMenuStatus.textContent = msg;
+    this.devMenuStatus.classList.toggle('error', isError);
+    this.devMenuStatus.classList.remove('hidden');
   }
 
   setMenuMode(mode) {
@@ -430,6 +1044,8 @@ export class UIController {
     }
     this.btnGoogleSignIn?.classList.toggle('hidden', signedIn);
     this.btnSignOut?.classList.toggle('hidden', !signedIn);
+    this.updateCoinsUI();
+    this.syncSettingsUI();
   }
 
   updateLobbyUI(meta, players, isHost) {
@@ -438,15 +1054,16 @@ export class UIController {
     if (this.lobbyPlayerCount) this.lobbyPlayerCount.textContent = String(list.length);
 
     if (this.lobbyPlayersList) {
-      const hatIcons = Object.fromEntries(KART_HATS.map((h) => [h.id, h.icon]));
+      ensureThumbnails('char');
       this.lobbyPlayersList.innerHTML = list
         .map((pl) => {
           const col = getColorById(pl.colorId);
-          const hat = pl.hatId && pl.hatId !== 'none' ? (hatIcons[pl.hatId] || '') : '';
+          const hatUrl = pl.hatId && pl.hatId !== 'none' ? getItemThumbnail('hat', pl.hatId) : null;
+          const hatHtml = hatUrl ? `<img class="lobby-hat-thumb" src="${hatUrl}" alt="" draggable="false">` : '';
           const hostPill = pl.id === meta?.hostId ? '<span class="lobby-host-pill">HOST</span>' : '';
           return `<div class="lobby-player-row">
             <span class="name-dot" style="background:${col.hex}"></span>
-            <span>${hat} ${this._esc(pl.name || 'PLAYER')}</span>
+            <span class="lobby-player-name">${hatHtml}${this._esc(pl.name || 'PLAYER')}</span>
             <span class="lvl-badge">LV.${pl.level || 1}</span>
             ${hostPill}
           </div>`;
@@ -460,12 +1077,13 @@ export class UIController {
       this.chkLobbyFillBots.checked = Boolean(meta.fillBots);
     }
     if (this.lobbyThemeGrid && meta) {
+      const th = normalizeThemeId(meta.theme);
       for (const b of this.lobbyThemeGrid.querySelectorAll('button')) {
-        b.classList.toggle('active', b.dataset.theme === meta.theme);
+        b.classList.toggle('active', b.dataset.theme === th);
       }
     }
     if (this.lobbyGamemodeGrid && meta) {
-      const gm = meta.gameMode === 'ctf' ? 'ctf' : 'ffa';
+      const gm = normalizeGameMode(meta.gameMode);
       for (const b of this.lobbyGamemodeGrid.querySelectorAll('button')) {
         b.classList.toggle('active', b.dataset.gamemode === gm);
       }
@@ -523,15 +1141,21 @@ export class UIController {
     this.podiumOverlay.classList.toggle('hidden', phase !== 'podium');
 
     if (phase === 'menu') {
-      const gmActive = this.state.playerConfig.gameMode || 'ffa';
+      const gmActive = normalizeGameMode(this.state.playerConfig.gameMode);
       if (this.gamemodeGrid) {
         for (const btn of this.gamemodeGrid.querySelectorAll('button')) {
           btn.classList.toggle('active', btn.dataset.gamemode === gmActive);
         }
       }
+      const thActive = normalizeThemeId(this.state.playerConfig.theme);
+      if (this.themeGrid) {
+        for (const btn of this.themeGrid.querySelectorAll('button')) {
+          btn.classList.toggle('active', btn.dataset.theme === thActive);
+        }
+      }
       this.updateAccountUI();
     } else if (phase === 'paused') {
-      this.scoreboardTitle.textContent = 'PAUSED — SCOREBOARD';
+      this.scoreboardTitle.textContent = this.state.gameMode === 'race' ? 'PAUSED — RACE STANDINGS' : 'PAUSED — SCOREBOARD';
       this.scoreboardActions.classList.remove('hidden');
       this.renderScoreboardTable(this.scoreboardBody);
     } else if (phase === 'podium') {
@@ -548,6 +1172,11 @@ export class UIController {
           this.podiumRankBadge.textContent = `DRAW! (${sc.red} – ${sc.blue})`;
           this.podiumRankBadge.className = 'podium-rank silver';
         }
+      } else if (this.state.gameMode === 'race' && this.activeRace) {
+        const sorted = this.activeRace.getStandings(this.state.karts);
+        const pRank = sorted.findIndex((k) => k.isPlayer) + 1;
+        this.podiumRankBadge.textContent = `${formatOrdinal(pRank)} PLACE!`;
+        this.podiumRankBadge.className = 'podium-rank ' + (pRank === 1 ? 'gold' : pRank === 2 ? 'silver' : pRank === 3 ? 'bronze' : '');
       } else {
         const sorted = getSortedStandings(this.state.karts);
         const pRank = sorted.findIndex((k) => k.isPlayer) + 1;
@@ -565,6 +1194,23 @@ export class UIController {
           this.podiumXpPill.classList.remove('hidden');
         } else {
           this.podiumXpPill.classList.add('hidden');
+        }
+      }
+      if (this.podiumCoinsPill && this.podiumCoinsBreakdown) {
+        if (rw && typeof rw.coinsGained === 'number') {
+          this.podiumCoinsPill.innerHTML = `${COIN_SVG}<span>+${rw.coinsGained.toLocaleString()} COINS</span>`;
+          this.podiumCoinsPill.classList.remove('hidden');
+          const b = rw.coinBreakdown || {};
+          const parts = [`Match +${b.baseCoins || 0}`];
+          if (b.koCoins > 0) parts.push(`${b.kills} KO +${b.koCoins}`);
+          if (b.captureCoins > 0) parts.push(`${b.captures} Cap +${b.captureCoins}`);
+          if (b.placementCoins > 0) parts.push(`Rank +${b.placementCoins}`);
+          parts.push(`Total: ${(rw.totalCoins || 0).toLocaleString()}`);
+          this.podiumCoinsBreakdown.textContent = parts.join(' · ');
+          this.podiumCoinsBreakdown.classList.remove('hidden');
+        } else {
+          this.podiumCoinsPill.classList.add('hidden');
+          this.podiumCoinsBreakdown.classList.add('hidden');
         }
       }
       const playAgainBtn = document.getElementById('btn-play-again');
@@ -597,10 +1243,33 @@ export class UIController {
   }
 
   renderScoreboardTable(tbody) {
-    const sorted = getSortedStandings(this.state.karts);
+    const isRace = this.state.gameMode === 'race' && this.activeRace;
+    const table = tbody.closest('table');
+    const thead = table?.querySelector('thead tr');
+    if (thead) {
+      thead.innerHTML = isRace
+        ? `<th>#</th><th class="col-name">RACER</th><th>LAP</th><th>KO</th><th>STATUS</th><th>TIME</th>`
+        : `<th>#</th><th class="col-name">DRIVER</th><th>KO</th><th>D</th><th>BEST</th><th>SCORE</th>`;
+    }
+
+    const sorted = isRace ? this.activeRace.getStandings(this.state.karts) : getSortedStandings(this.state.karts);
     tbody.innerHTML = sorted
       .map((k, idx) => {
         const cls = k.isPlayer ? ' class="row-player"' : '';
+        if (isRace) {
+          const r = this.activeRace.getRacer(k.id);
+          const finished = Boolean(r?.finished || k.raceFinished);
+          const fTime = r?.finishTime ?? k.raceFinishTime;
+          const lapText = `${Math.min(this.activeRace.totalLaps, r?.lap || k.raceLap || 1)}/${this.activeRace.totalLaps}`;
+          return `<tr${cls}>
+            <td class="col-rank">${idx + 1}</td>
+            <td class="col-name"><span class="name-dot" style="background:${k.colorHex}"></span>${this._esc(k.name)} <span class="lvl-badge">LV.${k.level || 1}</span></td>
+            <td>${lapText}</td>
+            <td>${k.kills}</td>
+            <td>${finished ? 'FINISHED' : 'RACING'}</td>
+            <td class="col-score">${finished && fTime != null ? formatRaceTime(fTime) : '—'}</td>
+          </tr>`;
+        }
         const teamTag = k.team ? `<span class="team-pill ${k.team}">${k.team.toUpperCase()}</span>` : '';
         return `<tr${cls}>
           <td class="col-rank">${idx + 1}</td>
@@ -627,28 +1296,55 @@ export class UIController {
     this.overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  updateHUD(arena, camera, weapons, dt, ctf = null) {
+  updateHUD(arena, camera, weapons, dt, ctf = null, race = null) {
     const s = this.state;
     const p = s.playerKart;
     if (!p) return;
 
-    const isCtf = Boolean(ctf && ctf.active);
+    this.activeRace = race && race.active ? race : null;
+    const isRace = Boolean(this.activeRace);
+    const isCtf = Boolean(!isRace && ctf && ctf.active);
 
-    // Timer (shows OT during CTF sudden-death overtime!)
-    const timerStr = isCtf && ctf.overtime ? `OT ${Math.ceil(ctf.overtimeLeft)}` : formatClock(s.matchTime);
+    // Timer (Race counts UP 0:00.0; FFA/CTF counts DOWN 3:00; CTF OT shows OT)
+    const timerStr = isRace
+      ? formatRaceTime(race.elapsed)
+      : isCtf && ctf.overtime
+        ? `OT ${Math.ceil(ctf.overtimeLeft)}`
+        : formatClock(s.matchTime);
     if (timerStr !== this.lastTimerStr) {
       this.lastTimerStr = timerStr;
       this.hudTimer.textContent = timerStr;
-      this.hudTimer.classList.toggle('urgent', (isCtf && ctf.overtime) || (s.matchTime <= 30 && s.matchTime > 0));
+      this.hudTimer.classList.toggle('urgent', !isRace && ((isCtf && ctf.overtime) || (s.matchTime <= 30 && s.matchTime > 0)));
     }
 
-    // FFA Rank pill vs CTF Red-vs-Blue Score & Flag Status HUD
+    // Mode-specific top HUD (FFA Rank vs CTF Team Scores vs Racing Position + Lap Pill)
     this.hudRank.classList.toggle('hidden', isCtf);
+    this.hudLapPill?.classList.toggle('hidden', !isRace);
+    this.hudKdStrip?.classList.toggle('hidden', isRace);
     this.ctfScoreRed?.classList.toggle('hidden', !isCtf);
     this.ctfScoreBlue?.classList.toggle('hidden', !isCtf);
 
-    const sorted = getSortedStandings(s.karts);
-    if (isCtf) {
+    const sorted = isRace ? race.getStandings(s.karts) : getSortedStandings(s.karts);
+    if (isRace) {
+      const rank = sorted.findIndex((k) => k.isPlayer) + 1;
+      const rankStr = `${formatOrdinal(rank)} / ${s.karts.length}`;
+      if (rankStr !== this.lastRankStr) {
+        this.lastRankStr = rankStr;
+        this.hudRank.textContent = rankStr;
+      }
+      const racer = race.getRacer(p.id);
+      const lapNum = Math.min(race.totalLaps, racer?.lap || p.raceLap || 1);
+      const lapStr = `LAP ${lapNum} / ${race.totalLaps}`;
+      if (lapStr !== this.lastLapStr) {
+        this.lastLapStr = lapStr;
+        if (this.hudLapPill) {
+          this.hudLapPill.textContent = lapStr;
+          this.hudLapPill.classList.toggle('final-lap', lapNum >= race.totalLaps);
+        }
+      }
+      this.raceWrongWay?.classList.toggle('hidden', !Boolean(racer?.wrongWay && s.phase === 'playing'));
+    } else if (isCtf) {
+      this.raceWrongWay?.classList.add('hidden');
       const rSt = ctf.flags.red.status;
       const bSt = ctf.flags.blue.status;
       const sig = `${ctf.scores.red}-${ctf.scores.blue}-${rSt}-${bSt}`;
@@ -665,6 +1361,7 @@ export class UIController {
         setPill(this.ctfBlueStatus, bSt);
       }
     } else {
+      this.raceWrongWay?.classList.add('hidden');
       const rank = sorted.findIndex((k) => k.isPlayer) + 1;
       const rankStr = `${formatOrdinal(rank)} / ${s.karts.length}`;
       if (rankStr !== this.lastRankStr) {
@@ -863,20 +1560,60 @@ export class UIController {
       this.hitmarker.classList.remove('show');
     }
 
-    // 2D Overlay Canvas (floating health bars, leader crown, rocket lock-on, CTF flag indicators)
-    this._renderOverlayCanvas(camera, weapons, sorted[0], ctf);
+    // 2D Overlay Canvas (boost radial speed lines, floating health bars, lock reticle, CTF flag indicators)
+    this._renderOverlayCanvas(camera, weapons, sorted[0], ctf, dt);
 
     // Minimap
     this._renderMinimap(arena, weapons, ctf);
   }
 
-  _renderOverlayCanvas(camera, weapons, leaderKart, ctf = null) {
+  _renderOverlayCanvas(camera, weapons, leaderKart, ctf = null, dt = 0.016) {
     const ctx = this.overlayCtx;
     const w = this.overlayW;
     const h = this.overlayH;
     ctx.clearRect(0, 0, w, h);
 
     const p = this.state.playerKart;
+    const isBoosting = Boolean(p && p.alive && (p.boostTimer > 0 || p.nitroTimer > 0));
+    const targetAlpha = isBoosting ? 1 : 0;
+    this.boostLineAlpha += (targetAlpha - this.boostLineAlpha) * Math.min(1, dt * (isBoosting ? 10 : 7));
+
+    // Crisp cartoon radial speed lines around viewport perimeter during Boost / Nitro
+    if (this.boostLineAlpha > 0.02) {
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const outerR = Math.hypot(cx, cy) * 1.06;
+      const innerBase = Math.min(w, h) * 0.36;
+      const now = performance.now() * 0.018;
+      const flameHex = p.getBoostFlameColor ? p.getBoostFlameColor() : 0x38f9ff;
+      const ar = (flameHex >> 16) & 255;
+      const ag = (flameHex >> 8) & 255;
+      const ab = flameHex & 255;
+      const accent = `${ar}, ${ag}, ${ab}`;
+
+      ctx.save();
+      ctx.globalAlpha = this.boostLineAlpha * 0.58;
+      const count = 26;
+      for (let i = 0; i < count; i++) {
+        const ang = (i / count) * Math.PI * 2 + Math.sin(i * 1.9) * 0.05;
+        const pulse = (Math.sin(now + i * 2.3) + 1) * 0.5;
+        const r0 = innerBase + pulse * (outerR * 0.24);
+        const r1 = outerR;
+        const cos = Math.cos(ang);
+        const sin = Math.sin(ang);
+        const spread = (0.012 + (i % 3) * 0.005);
+
+        ctx.fillStyle = i % 3 === 0 ? `rgba(${accent}, 0.85)` : 'rgba(255, 255, 255, 0.78)';
+        ctx.beginPath();
+        ctx.moveTo(cx + cos * r0, cy + sin * r0);
+        ctx.lineTo(cx + Math.cos(ang - spread) * r1, cy + Math.sin(ang - spread) * r1);
+        ctx.lineTo(cx + Math.cos(ang + spread) * r1, cy + Math.sin(ang + spread) * r1);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     const lockTarget = weapons.getPlayerLockTarget(p, this.state.karts);
 
     for (const k of this.state.karts) {
@@ -1028,9 +1765,10 @@ export class UIController {
   }
 
   // Maps any kart's world position and actual 3D forward vector to minimap canvas (mapX, mapY, angleRad)
-  computeMinimapPose(kart) {
+  computeMinimapPose(kart, arena = null) {
     const size = this.minimapCanvas ? this.minimapCanvas.width : 108;
-    const toM = (val) => ((val + ARENA_HALF_SIZE) / (ARENA_HALF_SIZE * 2)) * size;
+    const halfBound = arena?.layoutMode === 'race' ? 108 : ARENA_HALF_SIZE;
+    const toM = (val) => ((val + halfBound) / (halfBound * 2)) * size;
 
     // Kart mesh nose/headlights point along local +Z; extract actual world forward vector from root quaternion
     this.tmpFwd.set(0, 0, 1).applyQuaternion(kart.root.quaternion);
@@ -1051,25 +1789,58 @@ export class UIController {
     const ctx = this.minimapCtx;
     const size = this.minimapCanvas.width;
     const t = arena.theme;
+    const isRace = arena.layoutMode === 'race';
     ctx.clearRect(0, 0, size, size);
 
-    // Arena floor
+    // Arena / space background
     ctx.fillStyle = t.minimapBg;
     ctx.fillRect(0, 0, size, size);
 
-    const toM = (val) => ((val + ARENA_HALF_SIZE) / (ARENA_HALF_SIZE * 2)) * size;
-    const scale = size / (ARENA_HALF_SIZE * 2);
+    const halfBound = isRace ? 108 : ARENA_HALF_SIZE;
+    const toM = (val) => ((val + halfBound) / (halfBound * 2)) * size;
+    const scale = size / (halfBound * 2);
 
-    // Ramps (drawn slightly lighter than floor so every ramp position is readable on the minimap)
-    ctx.fillStyle = t.id === 'neon' ? 'rgba(0, 240, 255, 0.22)' : 'rgba(255, 255, 255, 0.18)';
-    for (const r of arena.ramps) {
-      ctx.fillRect(toM(r.xMin), toM(r.zMin), (r.xMax - r.xMin) * scale, (r.zMax - r.zMin) * scale);
-    }
+    if (isRace) {
+      // Closed-loop Grand Prix circuit ribbon outline
+      const samples = arena.raceTrack.data.samples;
+      ctx.save();
+      ctx.beginPath();
+      for (let i = 0; i < samples.length; i++) {
+        const sx = toM(samples[i].x);
+        const sy = toM(samples[i].z);
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = t.minimapWall;
+      ctx.lineWidth = 11.5;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.strokeStyle = t.minimapDeck;
+      ctx.lineWidth = 8.5;
+      ctx.stroke();
 
-    // Elevated decks (central plaza + 4 corner bridges)
-    ctx.fillStyle = t.minimapDeck;
-    for (const d of arena.decks) {
-      ctx.fillRect(toM(d.xMin), toM(d.zMin), (d.xMax - d.xMin) * scale, (d.zMax - d.zMin) * scale);
+      // Start/Finish line marker on minimap
+      const sf = arena.raceTrack.data.checkpoints[0];
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(toM(sf.x - sf.rx * 12), toM(sf.z - sf.rz * 12));
+      ctx.lineTo(toM(sf.x + sf.rx * 12), toM(sf.z + sf.rz * 12));
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      // Ramps (drawn slightly lighter than floor so every ramp position is readable on the minimap)
+      ctx.fillStyle = t.id === 'neon' || t.id === 'space' ? 'rgba(56, 249, 255, 0.22)' : 'rgba(255, 255, 255, 0.18)';
+      for (const r of arena.ramps) {
+        ctx.fillRect(toM(r.xMin), toM(r.zMin), (r.xMax - r.xMin) * scale, (r.zMax - r.zMin) * scale);
+      }
+
+      // Elevated decks (central plaza + 4 corner bridges)
+      ctx.fillStyle = t.minimapDeck;
+      for (const d of arena.decks) {
+        ctx.fillRect(toM(d.xMin), toM(d.zMin), (d.xMax - d.xMin) * scale, (d.zMax - d.zMin) * scale);
+      }
     }
 
     // CTF Team Base pads on minimap
@@ -1137,7 +1908,7 @@ export class UIController {
     // Player directional chevron + forward sight cone (tip along +X in local canvas space, rotated by atan2(mapFwdY, mapFwdX))
     const p = this.state.playerKart;
     if (p && p.alive) {
-      const pose = this.computeMinimapPose(p);
+      const pose = this.computeMinimapPose(p, arena);
       ctx.save();
       ctx.translate(pose.mapX, pose.mapY);
       ctx.rotate(pose.angle);
@@ -1166,21 +1937,23 @@ export class UIController {
       ctx.restore();
     }
 
-    // Chamfered arena perimeter wall outline matching world WALL_POS & CORNER_CUT
-    const w = WALL_POS;
-    const c = WALL_POS - CORNER_CUT;
-    ctx.strokeStyle = t.minimapWall;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(toM(-c), toM(-w));
-    ctx.lineTo(toM(c), toM(-w));
-    ctx.lineTo(toM(w), toM(-c));
-    ctx.lineTo(toM(w), toM(c));
-    ctx.lineTo(toM(c), toM(w));
-    ctx.lineTo(toM(-c), toM(w));
-    ctx.lineTo(toM(-w), toM(c));
-    ctx.lineTo(toM(-w), toM(-c));
-    ctx.closePath();
-    ctx.stroke();
+    // Chamfered arena perimeter wall outline (Battle Arena only)
+    if (!isRace) {
+      const w = WALL_POS;
+      const c = WALL_POS - CORNER_CUT;
+      ctx.strokeStyle = t.minimapWall;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(toM(-c), toM(-w));
+      ctx.lineTo(toM(c), toM(-w));
+      ctx.lineTo(toM(w), toM(-c));
+      ctx.lineTo(toM(w), toM(c));
+      ctx.lineTo(toM(c), toM(w));
+      ctx.lineTo(toM(-c), toM(w));
+      ctx.lineTo(toM(-w), toM(c));
+      ctx.lineTo(toM(-w), toM(-c));
+      ctx.closePath();
+      ctx.stroke();
+    }
   }
 }

@@ -2,8 +2,9 @@
 
 import * as THREE from 'three';
 
-const MAX_PARTICLES = 480;
+const MAX_PARTICLES = 560;
 const MAX_RINGS = 16;
+const MAX_SKIDS = 280;
 
 export class ParticleSystem {
   constructor(scene) {
@@ -27,7 +28,7 @@ export class ParticleSystem {
     this.spin = new Float32Array(MAX_PARTICLES);
     this.shrink = new Uint8Array(MAX_PARTICLES);
 
-    const geom = new THREE.OctahedronGeometry(0.3, 0);
+    const geom = new THREE.IcosahedronGeometry(0.32, 1);
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.mesh = new THREE.InstancedMesh(geom, mat, MAX_PARTICLES);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -45,6 +46,33 @@ export class ParticleSystem {
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
     scene.add(this.mesh);
+
+    // Pooled instanced drift tire skid marks (single draw call, zero GC churn)
+    this.skidCursor = 0;
+    this.skidActive = new Uint8Array(MAX_SKIDS);
+    this.skidX = new Float32Array(MAX_SKIDS);
+    this.skidY = new Float32Array(MAX_SKIDS);
+    this.skidZ = new Float32Array(MAX_SKIDS);
+    this.skidRotY = new Float32Array(MAX_SKIDS);
+    this.skidLife = new Float32Array(MAX_SKIDS);
+    this.skidMaxLife = new Float32Array(MAX_SKIDS);
+
+    const skidGeo = new THREE.PlaneGeometry(0.46, 1.05);
+    skidGeo.rotateX(-Math.PI / 2);
+    const skidMat = new THREE.MeshBasicMaterial({
+      color: 0x0f1420,
+      transparent: true,
+      opacity: 0.44,
+      depthWrite: false,
+    });
+    this.skidMesh = new THREE.InstancedMesh(skidGeo, skidMat, MAX_SKIDS);
+    this.skidMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.skidMesh.frustumCulled = false;
+    for (let i = 0; i < MAX_SKIDS; i++) {
+      this.skidMesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.skidMesh.instanceMatrix.needsUpdate = true;
+    scene.add(this.skidMesh);
 
     // Shockwave rings pool
     this.rings = [];
@@ -114,18 +142,60 @@ export class ParticleSystem {
     r.mesh.visible = true;
   }
 
+  spawnSkidMark(x, y, z, heading, life = 4.6) {
+    const i = this.skidCursor;
+    this.skidCursor = (this.skidCursor + 1) % MAX_SKIDS;
+    this.skidActive[i] = 1;
+    this.skidX[i] = x;
+    this.skidY[i] = y;
+    this.skidZ[i] = z;
+    this.skidRotY[i] = heading;
+    this.skidLife[i] = life;
+    this.skidMaxLife[i] = life;
+
+    this.dummy.position.set(x, y, z);
+    this.dummy.rotation.set(0, heading, 0);
+    this.dummy.scale.set(1, 1, 1);
+    this.dummy.updateMatrix();
+    this.skidMesh.setMatrixAt(i, this.dummy.matrix);
+    this.skidMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  spawnDriftSmoke(x, y, z, dirX, dirZ, tier) {
+    const color =
+      tier === 2
+        ? (Math.random() > 0.35 ? 0xff9a1a : 0xffe047)
+        : tier === 1
+          ? (Math.random() > 0.35 ? 0x38f9ff : 0xbef8ff)
+          : 0xf1f5f9;
+    this._spawn(
+      x + (Math.random() - 0.5) * 0.35,
+      y + 0.12,
+      z + (Math.random() - 0.5) * 0.35,
+      -dirX * (2.6 + Math.random() * 2.4) + (Math.random() - 0.5) * 2.2,
+      1.7 + Math.random() * 1.4,
+      -dirZ * (2.6 + Math.random() * 2.4) + (Math.random() - 0.5) * 2.2,
+      tier >= 1 ? 1.05 + Math.random() * 0.4 : 0.85 + Math.random() * 0.35,
+      0.34 + Math.random() * 0.16,
+      color,
+      -2.2,
+      2.5,
+      true
+    );
+  }
+
   spawnExhaust(x, y, z, dirX, dirZ) {
     this._spawn(
-      x + (Math.random() - 0.5) * 0.25,
+      x + (Math.random() - 0.5) * 0.2,
       y,
-      z + (Math.random() - 0.5) * 0.25,
-      -dirX * 3 + (Math.random() - 0.5) * 1.4,
-      1.5 + Math.random() * 1.2,
-      -dirZ * 3 + (Math.random() - 0.5) * 1.4,
-      0.55 + Math.random() * 0.25,
-      0.32 + Math.random() * 0.14,
-      0xdce2ec,
-      -2.0,
+      z + (Math.random() - 0.5) * 0.2,
+      -dirX * 3.4 + (Math.random() - 0.5) * 1.1,
+      1.6 + Math.random() * 1.1,
+      -dirZ * 3.4 + (Math.random() - 0.5) * 1.1,
+      0.62 + Math.random() * 0.26,
+      0.34 + Math.random() * 0.14,
+      0xe6edf6,
+      -2.2,
       3,
       true
     );
@@ -354,6 +424,32 @@ export class ParticleSystem {
       this.mesh.instanceMatrix.needsUpdate = true;
     }
 
+    // Fade & retire drift tire skid marks cleanly
+    let skidDirty = false;
+    for (let i = 0; i < MAX_SKIDS; i++) {
+      if (!this.skidActive[i]) continue;
+      this.skidLife[i] -= dt;
+      if (this.skidLife[i] <= 0) {
+        this.skidActive[i] = 0;
+        dummy.scale.set(0, 0, 0);
+        dummy.position.set(0, -100, 0);
+        dummy.updateMatrix();
+        this.skidMesh.setMatrixAt(i, dummy.matrix);
+        skidDirty = true;
+      } else if (this.skidLife[i] < 1.2) {
+        const fade = Math.max(0.01, this.skidLife[i] / 1.2);
+        dummy.position.set(this.skidX[i], this.skidY[i], this.skidZ[i]);
+        dummy.rotation.set(0, this.skidRotY[i], 0);
+        dummy.scale.set(fade, 1, fade);
+        dummy.updateMatrix();
+        this.skidMesh.setMatrixAt(i, dummy.matrix);
+        skidDirty = true;
+      }
+    }
+    if (skidDirty) {
+      this.skidMesh.instanceMatrix.needsUpdate = true;
+    }
+
     // Update shockwave rings
     for (let i = 0; i < MAX_RINGS; i++) {
       const r = this.rings[i];
@@ -380,6 +476,11 @@ export class ParticleSystem {
       this.mesh.setMatrixAt(i, this.dummy.matrix);
     }
     this.mesh.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < MAX_SKIDS; i++) {
+      this.skidActive[i] = 0;
+      this.skidMesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.skidMesh.instanceMatrix.needsUpdate = true;
     for (const r of this.rings) {
       r.active = false;
       r.mesh.visible = false;

@@ -42,11 +42,10 @@ export async function ensureFirebase() {
   cachedPromise = (async () => {
     try {
       const [appMod, authMod, fsMod, dbMod] = await Promise.all([
-        import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
-        import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js'),
-        import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js'),
-        import('https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js'),
-
+        import('firebase/app'),
+        import('firebase/auth'),
+        import('firebase/firestore'),
+        import('firebase/database'),
       ]);
 
       const app = appMod.getApps().length > 0

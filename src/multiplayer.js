@@ -1,7 +1,7 @@
 // Real-time online multiplayer via Firebase Realtime Database with 4-letter Room Codes,
 // host-authoritative timer/boxes/bots/kill-feed, client-side interpolation, and onDisconnect cleanup.
 
-import { MATCH_DURATION, computeLevelFromXp } from './config.js';
+import { MATCH_DURATION, computeLevelFromXp, normalizeGameMode, normalizeLoadout, normalizeThemeId } from './config.js';
 import { ensureFirebase, isFirebaseConfigured } from './firebase.js';
 import { getOrCreateGuestId } from './state.js';
 
@@ -38,6 +38,7 @@ export class MultiplayerManager {
     this.lastBotsPush = 0;
     this.lastTimerPush = 0;
     this.lastCtfPush = 0;
+    this.lastRacePush = 0;
     this.seenFireTs = 0;
     this.seenDamageTs = 0;
     this.seenFeedTs = 0;
@@ -69,11 +70,14 @@ export class MultiplayerManager {
 
   _buildPlayerEntry(cfg, isHost = false, team = '') {
     const level = computeLevelFromXp(cfg.xp).level;
+    const loadout = normalizeLoadout(cfg, cfg.colorId, cfg.hatId);
     return {
       id: this.myId,
       name: (String(cfg.nickname || 'PLAYER').trim().slice(0, 12)) || 'PLAYER',
-      colorId: cfg.colorId || 'crimson',
-      hatId: cfg.hatId || 'crown',
+      colorId: loadout.kart.primaryColor,
+      hatId: loadout.character.hat,
+      character: loadout.character,
+      kart: loadout.kart,
       level,
       team,
       isHost,
@@ -102,6 +106,10 @@ export class MultiplayerManager {
       streak: 0,
       bestStreak: 0,
       score: 0,
+      raceLap: 1,
+      raceProgress: 0,
+      raceFinished: false,
+      raceFinishTime: null,
     };
   }
 
@@ -124,8 +132,8 @@ export class MultiplayerManager {
     const meta = {
       code,
       hostId: this.myId,
-      theme: theme === 'neon' ? 'neon' : 'sunny',
-      gameMode: gameMode === 'ctf' ? 'ctf' : 'ffa',
+      theme: normalizeThemeId(theme),
+      gameMode: normalizeGameMode(gameMode),
       fillBots: Boolean(fillBots),
       status: 'lobby',
       matchTime: MATCH_DURATION,
@@ -142,6 +150,7 @@ export class MultiplayerManager {
         boxes: {},
         bots: {},
         ctf: null,
+        race: null,
       });
 
       this._attachDisconnect(code);
@@ -279,6 +288,15 @@ export class MultiplayerManager {
       })
     );
 
+    // Synced Racing state (elapsed race clock & finish deadline)
+    this.unsubs.push(
+      dbMod.onValue(dbMod.ref(rtdb, `rooms/${code}/race`), (snap) => {
+        if (!this.isHost && snap.exists()) {
+          this.handlers.onRaceUpdate?.(snap.val());
+        }
+      })
+    );
+
     // Fired projectile / weapon events
     this.unsubs.push(
       dbMod.onChildAdded(dbMod.ref(rtdb, `rooms/${code}/events/fire`), (snap) => {
@@ -332,10 +350,13 @@ export class MultiplayerManager {
   updateMyProfile(cfg) {
     if (!this.roomCode || !this.fb?.ready) return;
     const { rtdb, dbMod } = this.fb;
+    const loadout = normalizeLoadout(cfg, cfg.colorId, cfg.hatId);
     dbMod.update(dbMod.ref(rtdb, `rooms/${this.roomCode}/players/${this.myId}`), {
       name: (String(cfg.nickname || 'PLAYER').trim().slice(0, 12)) || 'PLAYER',
-      colorId: cfg.colorId || 'crimson',
-      hatId: cfg.hatId || 'crown',
+      colorId: loadout.kart.primaryColor,
+      hatId: loadout.character.hat,
+      character: loadout.character,
+      kart: loadout.kart,
       level: computeLevelFromXp(cfg.xp).level,
     }).catch(() => {});
   }
@@ -344,7 +365,7 @@ export class MultiplayerManager {
     if (!this.isHost || !this.roomCode || !this.fb?.ready) return;
     const { rtdb, dbMod } = this.fb;
     dbMod.update(dbMod.ref(rtdb, `rooms/${this.roomCode}/meta`), {
-      theme: theme === 'neon' ? 'neon' : 'sunny',
+      theme: normalizeThemeId(theme),
     }).catch(() => {});
   }
 
@@ -352,7 +373,7 @@ export class MultiplayerManager {
     if (!this.isHost || !this.roomCode || !this.fb?.ready) return;
     const { rtdb, dbMod } = this.fb;
     dbMod.update(dbMod.ref(rtdb, `rooms/${this.roomCode}/meta`), {
-      gameMode: gameMode === 'ctf' ? 'ctf' : 'ffa',
+      gameMode: normalizeGameMode(gameMode),
     }).catch(() => {});
   }
 
@@ -378,10 +399,19 @@ export class MultiplayerManager {
     updates[`rooms/${this.roomCode}/boxes`] = null;
     updates[`rooms/${this.roomCode}/bots`] = null;
     updates[`rooms/${this.roomCode}/ctf`] = null;
+    updates[`rooms/${this.roomCode}/race`] = null;
     updates[`rooms/${this.roomCode}/meta/status`] = 'countdown';
     updates[`rooms/${this.roomCode}/meta/matchTime`] = MATCH_DURATION;
     updates[`rooms/${this.roomCode}/meta/matchId`] = nextMatchId;
     await dbMod.update(dbMod.ref(rtdb), updates).catch(() => {});
+  }
+
+  publishRaceState(racePayload, force = false, now = performance.now()) {
+    if (!this.isHost || !this.roomCode || !this.fb?.ready) return;
+    if (!force && now - this.lastRacePush < 160) return;
+    this.lastRacePush = now;
+    const { rtdb, dbMod } = this.fb;
+    dbMod.set(dbMod.ref(rtdb, `rooms/${this.roomCode}/race`), racePayload).catch(() => {});
   }
 
   publishCtfState(ctfPayload, force = false, now = performance.now()) {
@@ -421,6 +451,12 @@ export class MultiplayerManager {
       streak: kart.streak || 0,
       bestStreak: kart.bestStreak || 0,
       score: kart.score || 0,
+      raceLap: kart.raceLap || 1,
+      raceProgress: Math.round((kart.raceProgress || 0) * 10) / 10,
+      raceFinished: Boolean(kart.raceFinished),
+      raceFinishTime: kart.raceFinishTime !== null && kart.raceFinishTime !== undefined
+        ? Math.round(kart.raceFinishTime * 100) / 100
+        : null,
     }).catch(() => {});
   }
 
@@ -435,6 +471,8 @@ export class MultiplayerManager {
         name: k.name,
         colorHex: k.colorHex,
         hatId: k.hatId,
+        character: k.loadout?.character || null,
+        kart: k.loadout?.kart || null,
         level: k.level || 1,
         team: k.team || '',
         x: Math.round(k.x * 100) / 100,
@@ -460,6 +498,12 @@ export class MultiplayerManager {
         streak: k.streak || 0,
         bestStreak: k.bestStreak || 0,
         score: k.score || 0,
+        raceLap: k.raceLap || 1,
+        raceProgress: Math.round((k.raceProgress || 0) * 10) / 10,
+        raceFinished: Boolean(k.raceFinished),
+        raceFinishTime: k.raceFinishTime !== null && k.raceFinishTime !== undefined
+          ? Math.round(k.raceFinishTime * 100) / 100
+          : null,
       };
     }
     dbMod.set(dbMod.ref(rtdb, `rooms/${this.roomCode}/bots`), payload).catch(() => {});

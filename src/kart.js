@@ -17,6 +17,7 @@ import {
 import {
   getCrimsonVisorBodyTexture,
   getCrimsonVisorOledTexture,
+  getMintBreezeBodyTexture,
   getPrismNovaEmblemTexture,
   getPrismNovaTexture,
   getTireTreadTexture,
@@ -27,8 +28,9 @@ import {
 // so every topper sits flush against the head curvature in both Garage preview and live gameplay.
 export const HEAD_RADIUS = 0.45;
 const RAINBOW_HEXES = [0xff3855, 0xff9500, 0xffe033, 0x36d956, 0x00e5ff, 0x964bff, 0xff38b8];
-const PRISM_TRAIL_HEXES = [0x74f0ff, 0xf2fbff, 0xa8ecff, 0xffdbe4];
+const PRISM_TRAIL_HEXES = [0xf8f6f2, 0xffd5c8, 0xffb8a8, 0xf29a9a];
 const CRIMSON_TRAIL_HEXES = [0xff243b, 0xff5a14, 0xff9f1c, 0xffd04d];
+const MINT_TRAIL_HEXES = [0x7fffd4, 0x7ee8c8, 0xffffff, 0xb8ffee];
 const UP_VEC = new THREE.Vector3(0, 1, 0);
 
 function addLimbSegment(parent, ax, ay, az, bx, by, bz, radius, mat, castShadow = true) {
@@ -61,111 +63,123 @@ function createRoundedRectShape(w, h, r) {
   return s;
 }
 
-// Signature 3D sci-fi flagship details for Legendary "Prism Nova" skin:
-// Rounded-square brushed-silver triple-lens module with glowing ice-blue halo + clean geometric prism crests.
+// Signature 3D flagship details for Legendary "Prism Nova" skin:
+// Rounded-square brushed champagne-silver triple-lens module with clean warm pearl-white glow + geometric prism crests.
 export function buildPrismNovaDetailsInto(grp, spoilerId) {
   const silverMat = new THREE.MeshStandardMaterial({
-    color: 0xe8eff8,
+    color: 0xe2dfd9,
     roughness: 0.16,
     metalness: 0.78,
   });
   const islandMat = new THREE.MeshStandardMaterial({
-    color: 0x0c1220,
+    color: 0x161418,
     roughness: 0.12,
     metalness: 0.5,
   });
-  const glowIceMat = new THREE.MeshBasicMaterial({ color: 0x74f0ff });
+  const glowPearlMat = new THREE.MeshBasicMaterial({ color: 0xf7f4ef });
+  const optRingMat = new THREE.MeshBasicMaterial({ color: 0xebe4dc });
   const lensGlassMat = new THREE.MeshStandardMaterial({
-    color: 0x060a14,
+    color: 0x09080b,
     roughness: 0.04,
     metalness: 0.7,
   });
-  const glintMat = new THREE.MeshBasicMaterial({ color: 0xe6fbff });
+  const glintMat = new THREE.MeshBasicMaterial({ color: 0xfff7f0 });
   const flashMat = new THREE.MeshBasicMaterial({ color: 0xfff3d4 });
 
-  // Sleek rounded-square triple-lens optical module mounted prominently on the rear engine deck
+  // Sleek rounded-square triple-lens optical module mounted cleanly on the rear engine deck (+0.04 Y clearance)
   const camModule = new THREE.Group();
-  camModule.position.set(0, 1.46, -1.16);
+  camModule.position.set(0, 1.5, -1.15);
   camModule.rotation.x = -0.35;
 
   const bezelShape = createRoundedRectShape(0.92, 0.88, 0.19);
-  const bezelGeo = new THREE.ExtrudeGeometry(bezelShape, { depth: 0.14, bevelEnabled: false });
+  const bezelGeo = new THREE.ExtrudeGeometry(bezelShape, { depth: 0.12, bevelEnabled: false });
   bezelGeo.center();
   const bezel = new THREE.Mesh(bezelGeo, silverMat);
   bezel.rotation.x = Math.PI / 2;
   bezel.castShadow = true;
   camModule.add(bezel);
 
-  // Glowing cyan/ice-blue accent halo rim around the rounded-square bezel
+  // Clean warm pearl-white / soft silver accent halo rim cleanly separated above bezel (zero z-fighting)
   const haloShape = createRoundedRectShape(0.98, 0.94, 0.21);
-  const haloGeo = new THREE.ExtrudeGeometry(haloShape, { depth: 0.045, bevelEnabled: false });
+  const haloGeo = new THREE.ExtrudeGeometry(haloShape, { depth: 0.04, bevelEnabled: false });
   haloGeo.center();
-  const halo = new THREE.Mesh(haloGeo, glowIceMat);
+  const halo = new THREE.Mesh(haloGeo, glowPearlMat);
   halo.rotation.x = Math.PI / 2;
-  halo.position.y = 0.05;
+  halo.position.y = 0.068;
   camModule.add(halo);
 
-  // Dark sapphire glass camera island
+  // Glossy obsidian glass camera island cleanly separated above halo
   const innerShape = createRoundedRectShape(0.78, 0.74, 0.15);
-  const innerGeo = new THREE.ExtrudeGeometry(innerShape, { depth: 0.06, bevelEnabled: false });
+  const innerGeo = new THREE.ExtrudeGeometry(innerShape, { depth: 0.048, bevelEnabled: false });
   innerGeo.center();
   const island = new THREE.Mesh(innerGeo, islandMat);
   island.rotation.x = Math.PI / 2;
-  island.position.y = 0.065;
+  island.position.y = 0.098;
   camModule.add(island);
 
-  // 3 dark circular flagship lenses arranged in a signature triangle
+  // 3 glossy black circular flagship lenses arranged in a signature triangle
   const lensOffsets = [
     [-0.18, -0.15],
     [0.18, -0.15],
     [0.0, 0.17],
   ];
   for (const [lx, lz] of lensOffsets) {
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.155, 0.075, 16), silverMat);
-    barrel.position.set(lx, 0.11, lz);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.155, 0.065, 16), silverMat);
+    barrel.position.set(lx, 0.132, lz);
     camModule.add(barrel);
 
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.085, 16), lensGlassMat);
-    glass.position.set(lx, 0.115, lz);
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.072, 16), lensGlassMat);
+    glass.position.set(lx, 0.138, lz);
     camModule.add(glass);
 
-    const optRing = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.012, 6, 16), glowIceMat);
+    const optRing = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.012, 6, 16), optRingMat);
     optRing.rotation.x = Math.PI / 2;
-    optRing.position.set(lx, 0.158, lz);
+    optRing.position.set(lx, 0.178, lz);
     camModule.add(optRing);
 
     const glint = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), glintMat);
-    glint.position.set(lx + 0.036, 0.16, lz - 0.036);
+    glint.position.set(lx + 0.036, 0.182, lz - 0.036);
     camModule.add(glint);
   }
 
   // Subtle accent flash dot beside bottom lens
-  const flash = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.05, 10), flashMat);
-  flash.position.set(0.24, 0.105, 0.17);
+  const flash = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.045, 10), flashMat);
+  flash.position.set(0.24, 0.128, 0.17);
   camModule.add(flash);
   grp.add(camModule);
 
-  // Clean original geometric prism emblem plates on side pods & rear wing (zero real-world brand text)
+  // Clean original geometric prism emblem plates framed strictly inside mid-wheelbase side pods (zero wheel clipping)
   const emblemMat = new THREE.MeshBasicMaterial({ map: getPrismNovaEmblemTexture() });
-  const sideGeo = new THREE.PlaneGeometry(1.02, 0.31);
-  const badgeR = new THREE.Mesh(sideGeo, emblemMat);
-  badgeR.position.set(1.31, 0.78, -0.08);
-  badgeR.rotation.y = Math.PI / 2;
-  const badgeL = new THREE.Mesh(sideGeo, emblemMat);
-  badgeL.position.set(-1.31, 0.78, -0.08);
-  badgeL.rotation.y = -Math.PI / 2;
-  grp.add(badgeR, badgeL);
+  const plateBackMat = new THREE.MeshStandardMaterial({ color: 0x201d21, roughness: 0.35, metalness: 0.5 });
+  const sideGeo = new THREE.PlaneGeometry(0.7, 0.22);
+  for (const side of [-1, 1]) {
+    const backing = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.74), plateBackMat);
+    backing.position.set(side * 1.26, 0.78, 0.07);
+    grp.add(backing);
 
-  const rearBadge = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.27), emblemMat);
-  if (spoilerId === 'gt') {
-    rearBadge.position.set(0, 1.88, -1.81);
-  } else if (spoilerId === 'classic') {
-    rearBadge.position.set(0, 1.72, -1.8);
-  } else {
-    rearBadge.position.set(0, 0.94, -1.64);
+    const badge = new THREE.Mesh(sideGeo, emblemMat);
+    badge.position.set(side * 1.286, 0.78, 0.07);
+    badge.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    grp.add(badge);
   }
+
+  // Rear << ◆ >> prism plate on solid 3D backing, separated cleanly along Z from taillights, exhausts & wing blades
+  const rearPlateGrp = new THREE.Group();
+  const rearBacking = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.24, 0.04), plateBackMat);
+  rearPlateGrp.add(rearBacking);
+  const rearBadge = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.21), emblemMat);
+  rearBadge.position.z = -0.024;
   rearBadge.rotation.y = Math.PI;
-  grp.add(rearBadge);
+  rearPlateGrp.add(rearBadge);
+
+  if (spoilerId === 'gt') {
+    rearPlateGrp.position.set(0, 1.91, -1.86);
+  } else if (spoilerId === 'classic') {
+    rearPlateGrp.position.set(0, 1.75, -1.85);
+  } else {
+    rearPlateGrp.position.set(0, 0.88, -1.66);
+  }
+  grp.add(rearPlateGrp);
 }
 
 // Signature 3D flagship details for Legendary "Crimson Visor" skin:
@@ -204,18 +218,26 @@ export function buildCrimsonVisorDetailsInto(grp, spoilerId) {
   const flashLedMat = new THREE.MeshBasicMaterial({ color: 0xfff3d1 });
   const oledMat = new THREE.MeshBasicMaterial({ map: getCrimsonVisorOledTexture() });
 
-  // Wide rear flagship visor module mounted cleanly above exhausts across the rear deck / spoiler face
+  // Wide rear flagship visor module lifted cleanly above exhausts & separated behind spoiler mounts/blades
   const visorGrp = new THREE.Group();
-  const mountY = spoilerId === 'gt' ? 1.88 : spoilerId === 'classic' ? 1.78 : 1.76;
-  const mountZ = spoilerId === 'gt' ? -1.8 : spoilerId === 'classic' ? -1.76 : -1.38;
+  const onWing = spoilerId === 'gt' || spoilerId === 'classic';
+  const mountY = spoilerId === 'gt' ? 1.94 : spoilerId === 'classic' ? 1.82 : 1.8;
+  const mountZ = spoilerId === 'gt' ? -1.87 : spoilerId === 'classic' ? -1.86 : spoilerId === 'twinfins' ? -1.56 : -1.42;
   visorGrp.position.set(0, mountY, mountZ);
-  // Subtle upward tilt so both rear chase-cam and Garage 3/4 views showcase both lenses, OLED display, and sensors unobstructed
-  visorGrp.rotation.x = spoilerId === 'gt' || spoilerId === 'classic' ? -0.16 : -0.24;
+  visorGrp.rotation.x = onWing ? -0.15 : -0.22;
   visorGrp.rotation.y = Math.PI;
 
+  // Sculpted dark-crimson cradle underneath when mounted standalone on the rear deck
+  if (!onWing) {
+    const cradle = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.24, 0.28), darkTrimMat);
+    cradle.position.set(0, -0.44, -0.08);
+    cradle.castShadow = true;
+    visorGrp.add(cradle);
+  }
+
   // Raised metallic crimson outer bezel
-  const outerBezelGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.56, 0.74, 0.2), {
-    depth: 0.14,
+  const outerBezelGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.52, 0.72, 0.2), {
+    depth: 0.12,
     bevelEnabled: false,
   });
   outerBezelGeo.center();
@@ -223,85 +245,237 @@ export function buildCrimsonVisorDetailsInto(grp, spoilerId) {
   outerBezel.castShadow = true;
   visorGrp.add(outerBezel);
 
-  // Subtle molten amber accent lip around bezel edge
-  const rimGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.6, 0.78, 0.22), {
-    depth: 0.032,
+  // Subtle molten amber accent lip cleanly proud of bezel face (zero z-fighting)
+  const rimGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.56, 0.76, 0.22), {
+    depth: 0.024,
     bevelEnabled: false,
   });
   rimGeo.center();
   const rim = new THREE.Mesh(rimGeo, amberGlowMat);
-  rim.position.z = 0.045;
+  rim.position.z = 0.064;
   visorGrp.add(rim);
 
-  // Wide dark obsidian glass visor surface
-  const glassGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.42, 0.6, 0.15), {
-    depth: 0.05,
+  // Wide dark obsidian glass visor surface cleanly proud of accent lip
+  const glassGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.4, 0.58, 0.15), {
+    depth: 0.036,
     bevelEnabled: false,
   });
   glassGeo.center();
   const glassPlate = new THREE.Mesh(glassGeo, visorGlassMat);
-  glassPlate.position.z = 0.065;
+  glassPlate.position.z = 0.084;
   visorGrp.add(glassPlate);
 
   // Left side of visor (negative X when viewed from behind): TWO vertically stacked large glossy dark circular lenses
-  for (const ly of [0.155, -0.155]) {
-    const lx = -0.42;
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.145, 0.07, 18), lensBarrelMat);
+  for (const ly of [0.15, -0.15]) {
+    const lx = -0.41;
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.142, 0.056, 18), lensBarrelMat);
     barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(lx, ly, 0.095);
+    barrel.position.set(lx, ly, 0.112);
     visorGrp.add(barrel);
 
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.078, 18), lensGlassMat);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.108, 0.064, 18), lensGlassMat);
     lens.rotation.x = Math.PI / 2;
-    lens.position.set(lx, ly, 0.102);
+    lens.position.set(lx, ly, 0.118);
     visorGrp.add(lens);
 
     // Subtle dark-blue optical anti-reflective lens ring & specular reflection glint
-    const blueRing = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.012, 6, 18), blueCoatMat);
-    blueRing.position.set(lx, ly, 0.142);
+    const blueRing = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.012, 6, 18), blueCoatMat);
+    blueRing.position.set(lx, ly, 0.152);
     visorGrp.add(blueRing);
 
     const glint = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 6), blueGlintMat);
-    glint.position.set(lx + 0.034, ly + 0.036, 0.144);
+    glint.position.set(lx + 0.034, ly + 0.036, 0.156);
     visorGrp.add(glint);
   }
 
-  // Right side of visor (positive X when viewed from behind): glowing procedural OLED display
-  const oledScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.48), oledMat);
-  oledScreen.position.set(0.24, 0, 0.096);
+  // Right side of visor (positive X when viewed from behind): glowing procedural OLED display cleanly proud of glass
+  const oledScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.47), oledMat);
+  oledScreen.position.set(0.23, 0, 0.108);
   visorGrp.add(oledScreen);
 
   // Just below the visor: tiny dark pill sensor + bright warm-white LED flash dot
-  const pillSensor = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.13, 4, 8), visorGlassMat);
-  pillSensor.rotation.z = Math.PI / 2;
-  pillSensor.position.set(-0.14, -0.45, 0.04);
-  visorGrp.add(pillSensor);
-
   const pillBezel = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.14, 4, 8), darkTrimMat);
   pillBezel.rotation.z = Math.PI / 2;
-  pillBezel.position.set(-0.14, -0.45, 0.025);
+  pillBezel.position.set(-0.14, -0.44, 0.028);
   visorGrp.add(pillBezel);
 
-  const flashDot = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.045, 12), flashLedMat);
+  const pillSensor = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.13, 4, 8), visorGlassMat);
+  pillSensor.rotation.z = Math.PI / 2;
+  pillSensor.position.set(-0.14, -0.44, 0.048);
+  visorGrp.add(pillSensor);
+
+  const flashDot = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.04, 12), flashLedMat);
   flashDot.rotation.x = Math.PI / 2;
-  flashDot.position.set(0.14, -0.45, 0.045);
+  flashDot.position.set(0.14, -0.44, 0.05);
   visorGrp.add(flashDot);
 
-  const flashHalo = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.012, 6, 14), amberGlowMat);
-  flashHalo.position.set(0.14, -0.45, 0.055);
+  const flashHalo = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.012, 6, 14), amberGlowMat);
+  flashHalo.position.set(0.14, -0.44, 0.062);
   visorGrp.add(flashHalo);
 
   grp.add(visorGrp);
 
-  // Sleek brushed dark-crimson metallic side pod accent moldings + glowing amber energy strips (zero text)
+  // Sleek brushed dark-crimson metallic side pod accent moldings framed cleanly between wheel wells
   for (const side of [-1, 1]) {
-    const molding = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 1.48), darkTrimMat);
-    molding.position.set(side * 1.29, 0.78, -0.08);
+    const molding = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.78), darkTrimMat);
+    molding.position.set(side * 1.26, 0.78, 0.07);
     grp.add(molding);
 
-    const glowLine = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.055, 1.38), amberGlowMat);
-    glowLine.position.set(side * 1.295, 0.78, -0.08);
+    const glowLine = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.055, 0.7), amberGlowMat);
+    glowLine.position.set(side * 1.268, 0.78, 0.07);
     grp.add(glowLine);
+  }
+}
+
+// Signature 3D flagship details for Legendary "Mint Breeze" skin:
+// Soft satin-mint (#5cd6b4) perimeter frame & raised side-pod contours + sleek glossy black rounded-pill
+// rear camera island containing 3 aligned circular glossy black lenses with brushed silver-mint rings +
+// tiny bright white LED flash dot right beside the pill (zero dark green, zero brand logos or text).
+export function buildMintBreezeDetailsInto(grp, spoilerId) {
+  const satinMintFrameMat = new THREE.MeshStandardMaterial({
+    color: 0x5cd6b4,
+    roughness: 0.44,
+    metalness: 0.12,
+    emissive: 0x14332a,
+    emissiveIntensity: 0.15,
+  });
+  const softMintTrimMat = new THREE.MeshStandardMaterial({
+    color: 0x7ee8c8,
+    roughness: 0.42,
+    metalness: 0.12,
+    emissive: 0x14332a,
+    emissiveIntensity: 0.15,
+  });
+  const lensRingMat = new THREE.MeshStandardMaterial({
+    color: 0xbff5e4,
+    roughness: 0.22,
+    metalness: 0.55,
+  });
+  const pillBlackMat = new THREE.MeshStandardMaterial({
+    color: 0x090c10,
+    roughness: 0.06,
+    metalness: 0.45,
+  });
+  const lensGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x04070a,
+    roughness: 0.03,
+    metalness: 0.78,
+  });
+  const lensGlintMat = new THREE.MeshBasicMaterial({ color: 0x99ffe0 });
+  const flashWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const mintGlowMat = new THREE.MeshBasicMaterial({ color: 0x7fffd4 });
+
+  // Sleek rounded-pill rear camera island lifted cleanly (+0.04 Y) and clear of spoiler mounts/blades
+  const pillGrp = new THREE.Group();
+  const onWing = spoilerId === 'gt' || spoilerId === 'classic';
+  const mountY = spoilerId === 'gt' ? 1.93 : spoilerId === 'classic' ? 1.8 : spoilerId === 'twinfins' ? 1.72 : 1.7;
+  const mountZ = spoilerId === 'gt' ? -1.87 : spoilerId === 'classic' ? -1.86 : spoilerId === 'twinfins' ? -1.54 : -1.39;
+  pillGrp.position.set(0, mountY, mountZ);
+  pillGrp.rotation.x = onWing ? -0.16 : -0.3;
+  pillGrp.rotation.y = Math.PI;
+
+  // Sculpted soft satin-mint deck housing base
+  const deckBarGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.54, 0.54, 0.22), {
+    depth: 0.09,
+    bevelEnabled: false,
+  });
+  deckBarGeo.center();
+  const deckBar = new THREE.Mesh(deckBarGeo, satinMintFrameMat);
+  deckBar.position.set(0, 0, -0.02);
+  deckBar.castShadow = true;
+  pillGrp.add(deckBar);
+
+  // Soft satin-mint plinth cradle underneath when no rear spoiler blade sits behind the bar
+  if (!onWing) {
+    const cradle = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.24, 0.3), satinMintFrameMat);
+    cradle.position.set(0, -0.26, -0.07);
+    cradle.castShadow = true;
+    pillGrp.add(cradle);
+  }
+
+  // Shifted slightly left so the rounded-pill island + right-beside LED flash dot sit symmetrically balanced
+  const pillCenterX = -0.1;
+
+  // Soft pastel-mint outer rim framing the glossy black pill (clean Z separation)
+  const rimGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.14, 0.43, 0.215), {
+    depth: 0.056,
+    bevelEnabled: false,
+  });
+  rimGeo.center();
+  const pillRim = new THREE.Mesh(rimGeo, softMintTrimMat);
+  pillRim.position.set(pillCenterX, 0, 0.044);
+  pillGrp.add(pillRim);
+
+  // Glossy black rounded-pill camera island
+  const pillGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.06, 0.36, 0.18), {
+    depth: 0.044,
+    bevelEnabled: false,
+  });
+  pillGeo.center();
+  const pillIsland = new THREE.Mesh(pillGeo, pillBlackMat);
+  pillIsland.position.set(pillCenterX, 0, 0.078);
+  pillGrp.add(pillIsland);
+
+  // Three horizontally aligned circular glossy black lenses with crisp brushed silver-mint rings
+  for (const offset of [-0.32, 0.0, 0.32]) {
+    const lx = pillCenterX + offset;
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.124, 0.044, 20), lensRingMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(lx, 0, 0.104);
+    pillGrp.add(barrel);
+
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.052, 20), lensGlassMat);
+    glass.rotation.x = Math.PI / 2;
+    glass.position.set(lx, 0, 0.11);
+    pillGrp.add(glass);
+
+    const mintRing = new THREE.Mesh(new THREE.TorusGeometry(0.104, 0.013, 8, 20), lensRingMat);
+    mintRing.position.set(lx, 0, 0.138);
+    pillGrp.add(mintRing);
+
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.019, 6, 6), lensGlintMat);
+    glint.position.set(lx + 0.032, 0.032, 0.142);
+    pillGrp.add(glint);
+  }
+
+  // Tiny bright white LED flash dot right beside the rounded pill
+  const flashX = 0.6;
+  const flashBezel = new THREE.Mesh(new THREE.TorusGeometry(0.054, 0.012, 6, 16), lensRingMat);
+  flashBezel.position.set(flashX, 0, 0.05);
+  pillGrp.add(flashBezel);
+
+  const flashDot = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.04, 14), flashWhiteMat);
+  flashDot.rotation.x = Math.PI / 2;
+  flashDot.position.set(flashX, 0, 0.054);
+  pillGrp.add(flashDot);
+
+  grp.add(pillGrp);
+
+  // Soft satin-mint (#5cd6b4) lower front/rear bumper lips (cleanly separated from taillights & chassis boxes)
+  const frontFrame = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.09, 0.08), satinMintFrameMat);
+  frontFrame.position.set(0, 0.43, 1.83);
+  const rearFrame = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.09, 0.08), satinMintFrameMat);
+  rearFrame.position.set(0, 0.43, -1.63);
+  grp.add(frontFrame, rearFrame);
+
+  // Side lower frame rails & raised side-pod contours strictly framed between front/rear wheel wells
+  for (const side of [-1, 1]) {
+    const frameRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.11, 0.82), satinMintFrameMat);
+    frameRail.position.set(side * 1.18, 0.55, 0.07);
+    grp.add(frameRail);
+
+    const podContour = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.24, 0.78), satinMintFrameMat);
+    podContour.position.set(side * 1.26, 0.78, 0.07);
+    podContour.castShadow = true;
+    grp.add(podContour);
+
+    const topEdge = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.042, 0.74), softMintTrimMat);
+    topEdge.position.set(side * 1.268, 0.88, 0.07);
+    grp.add(topEdge);
+
+    const mintStrip = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.038, 0.68), mintGlowMat);
+    mintStrip.position.set(side * 1.268, 0.72, 0.07);
+    grp.add(mintStrip);
   }
 }
 
@@ -667,23 +841,23 @@ export function buildChassisInto(grp, chassisId, mats) {
   const { primaryMat, accentMat, darkMat, chromeMat, rubberMat, exhaustTipMat, headMat, tailMat } = mats;
 
   if (chassisId === 'formula') {
-    // Aero Formula: sleek pointed needle nose, wide front aero wing, teardrop sidepods, central F1 airbox
-    addSharedMesh(grp, new THREE.BoxGeometry(1.72, 0.26, 3.0), darkMat, 0, 0.48, -0.05, 0, 0, 0, true);
+    // Aero Formula: sleek pointed needle nose, wide front aero wing, mid-wheelbase sidepods, central F1 airbox
+    addSharedMesh(grp, new THREE.BoxGeometry(1.68, 0.26, 3.0), darkMat, 0, 0.48, -0.05, 0, 0, 0, true);
     addSharedMesh(grp, new THREE.BoxGeometry(1.18, 0.48, 2.05), primaryMat, 0, 0.78, -0.25, 0, 0, 0, true);
     addSharedMesh(grp, new THREE.BoxGeometry(0.76, 0.34, 1.38), primaryMat, 0, 0.68, 1.12, 0.16, 0, 0, true);
     addSharedMesh(grp, new THREE.BoxGeometry(0.32, 0.07, 2.85), accentMat, 0, 1.0, 0.26);
 
-    // Wide low front F1 aero wing + endplates
-    addSharedMesh(grp, new THREE.BoxGeometry(2.26, 0.12, 0.46), accentMat, 0, 0.48, 1.62, 0.08, 0, 0, true);
+    // Wide low front F1 aero wing + endplates positioned cleanly forward of front wheels
+    addSharedMesh(grp, new THREE.BoxGeometry(2.18, 0.12, 0.42), accentMat, 0, 0.48, 1.72, 0.08, 0, 0, true);
     for (const side of [-1, 1]) {
-      addSharedMesh(grp, new THREE.BoxGeometry(0.1, 0.34, 0.56), primaryMat, side * 1.14, 0.56, 1.62);
-      // Tapered aero sidepods
-      addSharedMesh(grp, new THREE.BoxGeometry(0.5, 0.38, 1.56), primaryMat, side * 0.84, 0.68, -0.22, 0, 0, 0, true);
-      addSharedMesh(grp, new THREE.BoxGeometry(0.08, 0.12, 1.46), accentMat, side * 1.1, 0.72, -0.22);
-      addSharedMesh(grp, new THREE.BoxGeometry(0.38, 0.24, 0.1), rubberMat, side * 0.84, 0.68, 0.57);
-      // Slim headlights & rear brake lamps
+      addSharedMesh(grp, new THREE.BoxGeometry(0.1, 0.34, 0.5), primaryMat, side * 1.1, 0.56, 1.72);
+      // Tapered aero sidepods cleanly framed between front & rear wheel wells
+      addSharedMesh(grp, new THREE.BoxGeometry(0.48, 0.38, 0.84), primaryMat, side * 0.84, 0.68, 0.06, 0, 0, 0, true);
+      addSharedMesh(grp, new THREE.BoxGeometry(0.08, 0.12, 0.76), accentMat, side * 1.09, 0.72, 0.06);
+      addSharedMesh(grp, new THREE.BoxGeometry(0.36, 0.24, 0.08), rubberMat, side * 0.84, 0.68, 0.49);
+      // Slim headlights & split rear brake lamps flanking center plate bay
       addSharedMesh(grp, new THREE.BoxGeometry(0.24, 0.1, 0.08), headMat, side * 0.22, 0.72, 1.76);
-      addSharedMesh(grp, new THREE.BoxGeometry(0.28, 0.12, 0.08), tailMat, side * 0.5, 0.76, -1.56);
+      addSharedMesh(grp, new THREE.BoxGeometry(0.28, 0.12, 0.08), tailMat, side * 0.62, 0.76, -1.58);
     }
     // Central F1 roll-hoop airbox behind cockpit + twin low diffuser exhausts
     addSharedMesh(grp, new THREE.BoxGeometry(0.56, 0.62, 0.74), primaryMat, 0, 1.34, -0.82, -0.15, 0, 0, true);
@@ -695,24 +869,24 @@ export function buildChassisInto(grp, chassisId, mats) {
     }
   } else if (chassisId === 'buggy') {
     // Off-Road Buggy: tubular bullbar, raised skid plate, open roll-cage arch, rally floodlights & tall exhaust stacks
-    addSharedMesh(grp, new THREE.BoxGeometry(2.04, 0.34, 2.95), darkMat, 0, 0.62, -0.05, 0, 0, 0, true);
-    addSharedMesh(grp, new THREE.BoxGeometry(1.76, 0.5, 1.98), primaryMat, 0, 0.92, -0.14, 0, 0, 0, true);
-    addSharedMesh(grp, new THREE.BoxGeometry(1.36, 0.38, 0.95), primaryMat, 0, 0.88, 1.08, 0.12, 0, 0, true);
+    addSharedMesh(grp, new THREE.BoxGeometry(1.92, 0.34, 2.94), darkMat, 0, 0.62, -0.05, 0, 0, 0, true);
+    addSharedMesh(grp, new THREE.BoxGeometry(1.74, 0.5, 1.98), primaryMat, 0, 0.92, -0.14, 0, 0, 0, true);
+    addSharedMesh(grp, new THREE.BoxGeometry(1.34, 0.38, 0.95), primaryMat, 0, 0.88, 1.08, 0.12, 0, 0, true);
     addSharedMesh(grp, new THREE.BoxGeometry(0.52, 0.08, 2.2), accentMat, 0, 1.14, 0.22);
 
     // Front steel bullbar + angled aluminum skid plate
-    addSharedMesh(grp, new THREE.BoxGeometry(1.66, 0.16, 0.5), chromeMat, 0, 0.56, 1.58, -0.45);
-    addSharedMesh(grp, new THREE.CylinderGeometry(0.07, 0.07, 1.88, 8), rubberMat, 0, 0.82, 1.72, 0, 0, Math.PI / 2);
+    addSharedMesh(grp, new THREE.BoxGeometry(1.62, 0.16, 0.5), chromeMat, 0, 0.56, 1.58, -0.45);
+    addSharedMesh(grp, new THREE.CylinderGeometry(0.07, 0.07, 1.76, 8), rubberMat, 0, 0.82, 1.72, 0, 0, Math.PI / 2);
     for (const side of [-1, 1]) {
       addSharedMesh(grp, new THREE.CylinderGeometry(0.065, 0.065, 0.44, 8), rubberMat, side * 0.64, 0.68, 1.66, 0.32);
-      // Exposed tubular nerf bars on sides
-      addSharedMesh(grp, new THREE.CylinderGeometry(0.075, 0.075, 1.64, 8), accentMat, side * 1.12, 0.72, -0.06, Math.PI / 2);
+      // Exposed tubular nerf bars framed cleanly between front & rear wheel wells
+      addSharedMesh(grp, new THREE.CylinderGeometry(0.075, 0.075, 0.82, 8), accentMat, side * 1.1, 0.72, 0.07, Math.PI / 2);
       // Roll-cage side rails arching from cowl to rear deck (leaves driver head & toppers wide open!)
       addSharedMesh(grp, new THREE.CylinderGeometry(0.06, 0.06, 1.55, 8), rubberMat, side * 0.74, 1.5, -0.18, 0.12);
       addSharedMesh(grp, new THREE.CylinderGeometry(0.06, 0.06, 0.92, 8), rubberMat, side * 0.74, 1.24, -1.16, -0.58);
-      // Twin round rally headlights + rear lights
+      // Twin round rally headlights + rear lights flanking center bay
       addSharedMesh(grp, new THREE.CylinderGeometry(0.18, 0.18, 0.12, 12), headMat, side * 0.42, 0.96, 1.66, Math.PI / 2);
-      addSharedMesh(grp, new THREE.BoxGeometry(0.32, 0.18, 0.1), tailMat, side * 0.64, 0.96, -1.52);
+      addSharedMesh(grp, new THREE.BoxGeometry(0.32, 0.18, 0.1), tailMat, side * 0.66, 0.96, -1.56);
     }
     // Rear crossbar & beefy engine cage with upward angled twin exhaust stacks
     addSharedMesh(grp, new THREE.CylinderGeometry(0.06, 0.06, 1.52, 8), rubberMat, 0, 1.62, -0.84, 0, 0, Math.PI / 2);
@@ -722,45 +896,48 @@ export function buildChassisInto(grp, chassisId, mats) {
       addSharedMesh(grp, new THREE.CylinderGeometry(0.11, 0.11, 0.05, 8), exhaustTipMat, side * 0.46, 1.69, -1.84, Math.PI / 2 - 0.55);
     }
   } else if (chassisId === 'cyber') {
-    // Cyber Wedge: angular stealth wedge hood, full-width glowing neon lightbars, faceted fenders & plasma thrusters
-    addSharedMesh(grp, new THREE.BoxGeometry(2.14, 0.3, 3.12), darkMat, 0, 0.52, -0.02, 0, 0, 0, true);
-    addSharedMesh(grp, new THREE.BoxGeometry(1.88, 0.5, 2.02), primaryMat, 0, 0.84, -0.22, 0, 0, 0, true);
-    // Razor-sharp sloped wedge nose
-    addSharedMesh(grp, new THREE.BoxGeometry(1.74, 0.36, 1.38), primaryMat, 0, 0.74, 1.08, 0.24, 0, 0, true);
+    // Cyber Wedge: angular stealth wedge hood, LED visor bar, split rear taillights & wheel-clear flared sidepods
+    addSharedMesh(grp, new THREE.BoxGeometry(1.96, 0.3, 3.08), darkMat, 0, 0.52, -0.02, 0, 0, 0, true);
+    addSharedMesh(grp, new THREE.BoxGeometry(1.82, 0.5, 2.02), primaryMat, 0, 0.84, -0.22, 0, 0, 0, true);
+    // Razor-sharp sloped wedge nose (cleanly clears full-lock front wheels)
+    addSharedMesh(grp, new THREE.BoxGeometry(1.56, 0.36, 1.38), primaryMat, 0, 0.74, 1.08, 0.24, 0, 0, true);
     addSharedMesh(grp, new THREE.BoxGeometry(0.62, 0.07, 2.75), darkMat, 0, 1.06, 0.15);
 
-    // Full-width glowing LED visor headlight bar & rear cyber tailbar
-    addSharedMesh(grp, new THREE.BoxGeometry(1.82, 0.13, 0.14), headMat, 0, 0.64, 1.74);
-    addSharedMesh(grp, new THREE.BoxGeometry(1.9, 0.15, 0.12), tailMat, 0, 0.9, -1.58);
+    // Full-width glowing LED visor headlight bar + clean recessed rear bumper panel
+    addSharedMesh(grp, new THREE.BoxGeometry(1.58, 0.13, 0.14), headMat, 0, 0.64, 1.74);
+    addSharedMesh(grp, new THREE.BoxGeometry(1.88, 0.26, 0.1), darkMat, 0, 0.88, -1.53);
 
-    // Angular flared stealth fenders with accent light trims
+    // Split left/right glowing cyber taillight bars flanking center plate bay (zero z-fighting with rear decals!)
     for (const side of [-1, 1]) {
-      addSharedMesh(grp, new THREE.BoxGeometry(0.46, 0.42, 1.85), primaryMat, side * 1.08, 0.76, -0.08, 0, 0, side * 0.14, true);
-      addSharedMesh(grp, new THREE.BoxGeometry(0.08, 0.1, 1.72), accentMat, side * 1.3, 0.84, -0.08);
-      // Angular rear plasma thruster pods
-      addSharedMesh(grp, new THREE.CylinderGeometry(0.2, 0.24, 0.64, 6), darkMat, side * 0.46, 1.18, -1.52, Math.PI / 2);
-      addSharedMesh(grp, new THREE.CylinderGeometry(0.14, 0.14, 0.06, 6), accentMat, side * 0.46, 1.18, -1.84, Math.PI / 2);
+      addSharedMesh(grp, new THREE.BoxGeometry(0.46, 0.14, 0.08), tailMat, side * 0.7, 0.88, -1.6);
+      // Angular flared stealth sidepods trimmed cleanly between front & rear wheel arches
+      addSharedMesh(grp, new THREE.BoxGeometry(0.42, 0.42, 0.84), primaryMat, side * 1.02, 0.76, 0.07, 0, 0, side * 0.14, true);
+      addSharedMesh(grp, new THREE.BoxGeometry(0.08, 0.1, 0.76), accentMat, side * 1.24, 0.84, 0.07);
+      // Angular rear plasma thruster pods clearly above rear bumper & taillights
+      addSharedMesh(grp, new THREE.CylinderGeometry(0.19, 0.23, 0.62, 6), darkMat, side * 0.46, 1.22, -1.52, Math.PI / 2);
+      addSharedMesh(grp, new THREE.CylinderGeometry(0.135, 0.135, 0.06, 6), accentMat, side * 0.46, 1.22, -1.84, Math.PI / 2);
     }
     addSharedMesh(grp, new THREE.BoxGeometry(1.24, 0.48, 0.76), darkMat, 0, 1.14, -1.16, 0, 0, 0, true);
   } else {
     // Classic Racer (default)
-    addSharedMesh(grp, new THREE.BoxGeometry(2.02, 0.34, 3.05), darkMat, 0, 0.54, -0.02, 0, 0, 0, true);
-    addSharedMesh(grp, new THREE.BoxGeometry(2.08, 0.26, 0.34), rubberMat, 0, 0.54, 1.64, 0, 0, 0, true);
+    addSharedMesh(grp, new THREE.BoxGeometry(1.94, 0.34, 3.02), darkMat, 0, 0.54, -0.02, 0, 0, 0, true);
+    addSharedMesh(grp, new THREE.BoxGeometry(1.86, 0.26, 0.34), rubberMat, 0, 0.54, 1.64, 0, 0, 0, true);
     for (const side of [-1, 1]) {
-      addSharedMesh(grp, new THREE.CylinderGeometry(0.14, 0.14, 0.26, 8), rubberMat, side * 1.02, 0.54, 1.62);
+      addSharedMesh(grp, new THREE.CylinderGeometry(0.14, 0.14, 0.26, 8), rubberMat, side * 0.92, 0.54, 1.62);
     }
-    addSharedMesh(grp, new THREE.BoxGeometry(1.42, 0.11, 0.12), accentMat, 0, 0.66, 1.74);
+    addSharedMesh(grp, new THREE.BoxGeometry(1.38, 0.11, 0.12), accentMat, 0, 0.66, 1.74);
 
     addSharedMesh(grp, new THREE.BoxGeometry(1.74, 0.54, 2.15), primaryMat, 0, 0.84, -0.15, 0, 0, 0, true);
-    addSharedMesh(grp, new THREE.BoxGeometry(1.38, 0.42, 1.12), primaryMat, 0, 0.78, 1.12, 0.15, 0, 0, true);
+    addSharedMesh(grp, new THREE.BoxGeometry(1.36, 0.42, 1.12), primaryMat, 0, 0.78, 1.12, 0.15, 0, 0, true);
     addSharedMesh(grp, new THREE.BoxGeometry(0.46, 0.07, 2.7), accentMat, 0, 1.07, 0.22);
 
     for (const side of [-1, 1]) {
-      addSharedMesh(grp, new THREE.BoxGeometry(0.42, 0.4, 1.66), primaryMat, side * 1.04, 0.74, -0.08, 0, 0, 0, true);
-      addSharedMesh(grp, new THREE.BoxGeometry(0.06, 0.11, 1.48), accentMat, side * 1.25, 0.78, -0.08);
-      addSharedMesh(grp, new THREE.BoxGeometry(0.28, 0.24, 0.08), rubberMat, side * 1.04, 0.73, 0.76);
+      // Mid-wheelbase side pods cleanly clear of both front & rear wheel arches
+      addSharedMesh(grp, new THREE.BoxGeometry(0.42, 0.4, 0.84), primaryMat, side * 1.02, 0.74, 0.07, 0, 0, 0, true);
+      addSharedMesh(grp, new THREE.BoxGeometry(0.06, 0.11, 0.74), accentMat, side * 1.24, 0.78, 0.07);
+      addSharedMesh(grp, new THREE.BoxGeometry(0.28, 0.24, 0.08), rubberMat, side * 1.02, 0.73, 0.5);
       addSharedMesh(grp, new THREE.BoxGeometry(0.32, 0.18, 0.1), headMat, side * 0.46, 0.8, 1.66);
-      addSharedMesh(grp, new THREE.BoxGeometry(0.34, 0.18, 0.1), tailMat, side * 0.64, 0.86, -1.56);
+      addSharedMesh(grp, new THREE.BoxGeometry(0.34, 0.18, 0.1), tailMat, side * 0.66, 0.86, -1.58);
     }
 
     addSharedMesh(grp, new THREE.BoxGeometry(1.06, 0.54, 0.72), chromeMat, 0, 1.14, -1.16, 0, 0, 0, true);
@@ -815,6 +992,7 @@ export function buildWheelsInto(grp, wheelStyle, mats, wheelMeshes, frontWheelPi
   const { primaryMat, accentMat, chromeMat, darkMat } = mats;
   const isPrism = wheelStyle === 'prism';
   const isCrimson = wheelStyle === 'crimson';
+  const isMint = wheelStyle === 'mint';
   const isOffroad = wheelStyle === 'offroad';
   const isGold = wheelStyle === 'gold';
   const isNeon = wheelStyle === 'neon';
@@ -830,7 +1008,7 @@ export function buildWheelsInto(grp, wheelStyle, mats, wheelMeshes, frontWheelPi
 
   const tireMat = new THREE.MeshStandardMaterial({
     map: getTireTreadTexture(),
-    color: isNeon || isPrism || isCrimson ? 0x201c24 : 0xffffff,
+    color: isNeon || isPrism || isCrimson || isMint ? 0x201c24 : 0xffffff,
     roughness: 0.92,
     metalness: 0.02,
   });
@@ -840,18 +1018,29 @@ export function buildWheelsInto(grp, wheelStyle, mats, wheelMeshes, frontWheelPi
   const neonMat = isNeon
     ? new THREE.MeshBasicMaterial({ color: accentMat.color.getHex() })
     : null;
-  const prismIceMat = isPrism ? new THREE.MeshBasicMaterial({ color: 0x74f0ff }) : null;
-  const prismPearlMat = isPrism ? new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.15, metalness: 0.55 }) : null;
+  const prismPearlGlowMat = isPrism ? new THREE.MeshBasicMaterial({ color: 0xf8f5f0 }) : null;
+  const prismSilverMat = isPrism ? new THREE.MeshStandardMaterial({ color: 0xe2dfd9, roughness: 0.16, metalness: 0.68 }) : null;
+  const prismPeachMat = isPrism ? new THREE.MeshBasicMaterial({ color: 0xffb8a8 }) : null;
   const crimsonRimMat = isCrimson ? new THREE.MeshStandardMaterial({ color: 0x26141d, roughness: 0.24, metalness: 0.76 }) : null;
   const crimsonAmberMat = isCrimson ? new THREE.MeshBasicMaterial({ color: 0xff7a18 }) : null;
   const crimsonGlowMat = isCrimson ? new THREE.MeshBasicMaterial({ color: 0xff2644 }) : null;
+  const mintGraphiteMat = isMint ? new THREE.MeshStandardMaterial({ color: 0x262e34, roughness: 0.28, metalness: 0.68 }) : null;
+  const mintSatinMat = isMint ? new THREE.MeshStandardMaterial({ color: 0x5cd6b4, roughness: 0.36, metalness: 0.2 }) : null;
+  const mintNeonMat = isMint ? new THREE.MeshBasicMaterial({ color: 0x7fffd4 }) : null;
 
+  // Wide track wheelbase keeps all 4 wheels cleanly outside fenders & side pods even at full steering lock
+  const frontX = isOffroad ? 1.44 : 1.38;
+  const rearX = isOffroad ? 1.5 : 1.44;
   const wheelCoords = [
-    { x: isOffroad ? -1.24 : -1.18, y: tireR, z: 0.96, front: true, scale: 0.95 },
-    { x: isOffroad ? 1.24 : 1.18, y: tireR, z: 0.96, front: true, scale: 0.95 },
-    { x: isOffroad ? -1.32 : -1.26, y: tireR + 0.06, z: -0.96, front: false, scale: 1.14 },
-    { x: isOffroad ? 1.32 : 1.26, y: tireR + 0.06, z: -0.96, front: false, scale: 1.14 },
+    { x: -frontX, y: tireR, z: 1.06, front: true, scale: 0.95 },
+    { x: frontX, y: tireR, z: 1.06, front: true, scale: 0.95 },
+    { x: -rearX, y: tireR + 0.06, z: -0.98, front: false, scale: 1.12 },
+    { x: rearX, y: tireR + 0.06, z: -0.98, front: false, scale: 1.12 },
   ];
+
+  // Solid front & rear axle shafts bridge the wide-stance wheels cleanly to the chassis
+  addSharedMesh(grp, new THREE.CylinderGeometry(0.065, 0.065, frontX * 1.88, 8), darkMat, 0, tireR, 1.06, 0, 0, Math.PI / 2);
+  addSharedMesh(grp, new THREE.CylinderGeometry(0.075, 0.075, rearX * 1.88, 8), darkMat, 0, tireR + 0.06, -0.98, 0, 0, Math.PI / 2);
 
   for (const wc of wheelCoords) {
     const wheelGrp = new THREE.Group();
@@ -860,17 +1049,17 @@ export function buildWheelsInto(grp, wheelStyle, mats, wheelMeshes, frontWheelPi
     wheelGrp.add(tire);
 
     if (isPrism) {
-      // Icy-blue + pearl-white flagship glowing neon rims
-      const rim = new THREE.Mesh(rimOuterGeo, prismPearlMat);
+      // Brushed champagne-silver + warm pearl-white flagship rims with subtle rose-gold/peach accent ring
+      const rim = new THREE.Mesh(rimOuterGeo, prismSilverMat);
       const outerSide = wc.x < 0 ? -(tireW * 0.5 + 0.015) : (tireW * 0.5 + 0.015);
-      const iceRing = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.044, 8, 18), prismIceMat);
-      iceRing.rotation.y = Math.PI / 2;
-      iceRing.position.x = outerSide;
-      const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.025, 6, 16), new THREE.MeshBasicMaterial({ color: 0xf4fbff }));
-      innerRing.rotation.y = Math.PI / 2;
-      innerRing.position.x = outerSide + (wc.x < 0 ? -0.008 : 0.008);
-      const hub = new THREE.Mesh(hubGeo, prismIceMat);
-      wheelGrp.add(rim, iceRing, innerRing, hub);
+      const pearlRing = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.044, 8, 18), prismPearlGlowMat);
+      pearlRing.rotation.y = Math.PI / 2;
+      pearlRing.position.x = outerSide;
+      const peachRing = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.025, 6, 16), prismPeachMat);
+      peachRing.rotation.y = Math.PI / 2;
+      peachRing.position.x = outerSide + (wc.x < 0 ? -0.008 : 0.008);
+      const hub = new THREE.Mesh(hubGeo, prismPearlGlowMat);
+      wheelGrp.add(rim, pearlRing, peachRing, hub);
     } else if (isCrimson) {
       // Deep dark-metallic rims with glowing fiery amber-orange & crimson neon rings
       const rim = new THREE.Mesh(rimOuterGeo, crimsonRimMat);
@@ -883,6 +1072,18 @@ export function buildWheelsInto(grp, wheelStyle, mats, wheelMeshes, frontWheelPi
       crimsonRing.position.x = outerSide + (wc.x < 0 ? -0.008 : 0.008);
       const hub = new THREE.Mesh(hubGeo, crimsonAmberMat);
       wheelGrp.add(rim, amberRing, crimsonRing, hub);
+    } else if (isMint) {
+      // Dark-graphite rims with crisp pastel-mint glow ring (#7fffd4) & soft satin-mint inner accent
+      const rim = new THREE.Mesh(rimOuterGeo, mintGraphiteMat);
+      const outerSide = wc.x < 0 ? -(tireW * 0.5 + 0.015) : (tireW * 0.5 + 0.015);
+      const mintRing = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.045, 8, 18), mintNeonMat);
+      mintRing.rotation.y = Math.PI / 2;
+      mintRing.position.x = outerSide;
+      const satinInnerRing = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.026, 6, 16), mintSatinMat);
+      satinInnerRing.rotation.y = Math.PI / 2;
+      satinInnerRing.position.x = outerSide + (wc.x < 0 ? -0.008 : 0.008);
+      const hub = new THREE.Mesh(hubGeo, mintNeonMat);
+      wheelGrp.add(rim, mintRing, satinInnerRing, hub);
     } else if (isGold) {
       const rim = new THREE.Mesh(rimOuterGeo, goldMat);
       const hub = new THREE.Mesh(hubGeo, darkMat);
@@ -1099,6 +1300,10 @@ export class Kart {
       const idx = Math.floor(performance.now() * 0.016) % CRIMSON_TRAIL_HEXES.length;
       return CRIMSON_TRAIL_HEXES[idx];
     }
+    if (this.loadout?.kart?.skin === 'mint_breeze') {
+      const idx = Math.floor(performance.now() * 0.016) % MINT_TRAIL_HEXES.length;
+      return MINT_TRAIL_HEXES[idx];
+    }
     const trail = getTrailById(this.loadout?.kart?.trail);
     if (trail.isRainbow) {
       const idx = Math.floor(performance.now() * 0.012) % RAINBOW_HEXES.length;
@@ -1247,9 +1452,16 @@ export class Kart {
   _applyTeamOrCustomColors(overrideHex = null) {
     const isPrism = this.loadout.kart.skin === 'prism_nova' && !overrideHex;
     const isCrimson = this.loadout.kart.skin === 'crimson_visor' && !overrideHex;
+    const isMint = this.loadout.kart.skin === 'mint_breeze' && !overrideHex;
     const customPrimary = overrideHex || getColorById(this.loadout.kart.primaryColor).hex;
     const customSuit = overrideHex || getColorById(this.loadout.character.suitColor).hex;
-    const accentHex = isPrism ? '#74f0ff' : isCrimson ? '#5a0e1d' : getAccentById(this.loadout.kart.accentColor).hex;
+    const accentHex = isPrism
+      ? '#e2dfd9'
+      : isCrimson
+        ? '#5a0e1d'
+        : isMint
+          ? '#5cd6b4'
+          : getAccentById(this.loadout.kart.accentColor).hex;
     const skinHex = getSkinById(this.loadout.character.skinColor).hex;
 
     const activePrimary =
@@ -1257,33 +1469,63 @@ export class Kart {
         ? '#ff3855'
         : this.team === 'blue'
           ? '#2488ff'
-          : isPrism || isCrimson
-            ? '#ffffff'
-            : customPrimary;
+          : isPrism
+            ? '#f4f2ef'
+            : isCrimson || isMint
+              ? '#ffffff'
+              : customPrimary;
     const activeSuit = this.team === 'red' ? '#ff3855' : this.team === 'blue' ? '#2488ff' : customSuit;
 
-    this.colorHex = isPrism && !this.team ? '#74f0ff' : isCrimson && !this.team ? '#ff5a36' : activePrimary;
-    const nextMap = isPrism ? getPrismNovaTexture() : isCrimson ? getCrimsonVisorBodyTexture() : null;
+    this.colorHex =
+      isPrism && !this.team
+        ? '#f2c2b6'
+        : isCrimson && !this.team
+          ? '#ff5a36'
+          : isMint && !this.team
+            ? '#7fffd4'
+            : activePrimary;
+    const nextMap = isPrism
+      ? getPrismNovaTexture()
+      : isCrimson
+        ? getCrimsonVisorBodyTexture()
+        : isMint
+          ? getMintBreezeBodyTexture()
+          : null;
     if (this.primaryMat.map !== nextMap) {
       this.primaryMat.map = nextMap;
       this.primaryMat.needsUpdate = true;
     }
-    this.primaryMat.roughness = isPrism ? 0.14 : isCrimson ? 0.42 : 0.22;
-    this.primaryMat.metalness = isPrism ? 0.38 : isCrimson ? 0.28 : 0.14;
+    this.primaryMat.roughness = isPrism ? 0.16 : isCrimson ? 0.42 : isMint ? 0.45 : 0.22;
+    this.primaryMat.metalness = isPrism ? 0.36 : isCrimson ? 0.28 : isMint ? 0.1 : 0.14;
     this.primaryMat.color.set(
-      isPrism && this.team === 'red'
+      (isPrism || isMint) && this.team === 'red'
         ? '#ffd4dc'
-        : isPrism && this.team === 'blue'
+        : (isPrism || isMint) && this.team === 'blue'
           ? '#cce8ff'
           : isCrimson && this.team === 'blue'
             ? '#9bb8ff'
             : activePrimary
     );
+    const primEmHex = isMint ? 0x14332a : 0x000000;
+    const primEmInt = isMint ? 0.15 : 0;
+    this.primaryMat.userData.baseEmissiveHex = primEmHex;
+    this.primaryMat.userData.baseEmissiveIntensity = primEmInt;
+    this.primaryMat.emissive.setHex(primEmHex);
+    this.primaryMat.emissiveIntensity = primEmInt;
 
     this.suitMat.color.set(activeSuit);
+    this.suitMat.userData.baseEmissiveHex = 0x000000;
+    this.suitMat.userData.baseEmissiveIntensity = 0;
+
     this.accentMat.color.set(accentHex);
-    this.accentMat.emissive.setHex(isPrism ? 0x165e73 : isCrimson ? 0x3b1208 : 0x000000);
-    this.accentMat.emissiveIntensity = isPrism ? 0.45 : isCrimson ? 0.35 : 0;
+    this.accentMat.roughness = isPrism ? 0.18 : isMint ? 0.4 : 0.22;
+    this.accentMat.metalness = isPrism ? 0.62 : isMint ? 0.12 : 0.14;
+    const accEmHex = isPrism ? 0x2c2724 : isCrimson ? 0x3b1208 : isMint ? 0x14332a : 0x000000;
+    const accEmInt = isPrism ? 0.24 : isCrimson ? 0.35 : isMint ? 0.15 : 0;
+    this.accentMat.userData.baseEmissiveHex = accEmHex;
+    this.accentMat.userData.baseEmissiveIntensity = accEmInt;
+    this.accentMat.emissive.setHex(accEmHex);
+    this.accentMat.emissiveIntensity = accEmInt;
     this.skinMat.color.set(skinHex);
   }
 
@@ -1298,6 +1540,7 @@ export class Kart {
     const c = this.loadout.character;
     const isPrism = k.skin === 'prism_nova';
     const isCrimson = k.skin === 'crimson_visor';
+    const isMint = k.skin === 'mint_breeze';
 
     if (this.builtChassis !== k.chassis) {
       disposeGroupContents(this.chassisGroup);
@@ -1311,7 +1554,7 @@ export class Kart {
       this.builtSpoiler = k.spoiler;
     }
 
-    const effWheel = isPrism ? 'prism' : isCrimson ? 'crimson' : k.wheels;
+    const effWheel = isPrism ? 'prism' : isCrimson ? 'crimson' : isMint ? 'mint' : k.wheels;
     const wheelKey = effWheel === 'neon' ? `${effWheel}:${k.accentColor}` : effWheel;
     if (this.builtWheels !== wheelKey) {
       disposeGroupContents(this.wheelsGroup);
@@ -1319,11 +1562,18 @@ export class Kart {
       this.builtWheels = wheelKey;
     }
 
-    const skinKey = isPrism ? `prism_nova:${k.spoiler}` : isCrimson ? `crimson_visor:${k.spoiler}` : 'none';
+    const skinKey = isPrism
+      ? `prism_nova:${k.spoiler}`
+      : isCrimson
+        ? `crimson_visor:${k.spoiler}`
+        : isMint
+          ? `mint_breeze:${k.spoiler}`
+          : 'none';
     if (this.builtSkin !== skinKey) {
       disposeGroupContents(this.skinDetailGroup);
       if (isPrism) buildPrismNovaDetailsInto(this.skinDetailGroup, k.spoiler);
       else if (isCrimson) buildCrimsonVisorDetailsInto(this.skinDetailGroup, k.spoiler);
+      else if (isMint) buildMintBreezeDetailsInto(this.skinDetailGroup, k.spoiler);
       this.builtSkin = skinKey;
     }
 
@@ -1459,8 +1709,13 @@ export class Kart {
 
   _setEmissive(hex, intensity) {
     for (const mat of this.paintMats) {
-      mat.emissive.setHex(hex);
-      mat.emissiveIntensity = intensity;
+      if (intensity <= 0) {
+        mat.emissive.setHex(mat.userData?.baseEmissiveHex ?? 0x000000);
+        mat.emissiveIntensity = mat.userData?.baseEmissiveIntensity ?? 0;
+      } else {
+        mat.emissive.setHex(hex);
+        mat.emissiveIntensity = intensity;
+      }
     }
   }
 

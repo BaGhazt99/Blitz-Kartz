@@ -163,7 +163,7 @@ export const KART_SKINS = [
     icon: '💎',
     tier: 'LEGENDARY',
     price: 2500,
-    desc: 'Pearl prism finish · triple-lens deck · icy-blue glow rims & trail',
+    desc: 'Pearl-white & brushed silver prism · triple-lens deck · rose-peach rims & trail',
   },
   {
     id: 'crimson_visor',
@@ -173,6 +173,15 @@ export const KART_SKINS = [
     tier: 'LEGENDARY',
     price: 2800,
     desc: 'Satin burgundy flagship · rear OLED visor & dual optics · molten amber rims & trail',
+  },
+  {
+    id: 'mint_breeze',
+    label: 'Mint Breeze',
+    shortLabel: 'Mint Breeze',
+    icon: '✦',
+    tier: 'LEGENDARY',
+    price: 2600,
+    desc: 'Bright pastel-mint finish · soft satin-mint trim & 3-lens pill · mint glow rims & trail',
   },
 ];
 
@@ -302,7 +311,7 @@ export function getTrailById(id) {
 
 export function migrateLegacyShopKey(key) {
   if (typeof key !== 'string') return '';
-  if (key.startsWith('kartSkin:') && key !== 'kartSkin:none' && key !== 'kartSkin:prism_nova' && key !== 'kartSkin:crimson_visor') {
+  if (key.startsWith('kartSkin:') && !VALID_KART_SKINS.has(key.slice('kartSkin:'.length))) {
     return 'kartSkin:prism_nova';
   }
   return key;

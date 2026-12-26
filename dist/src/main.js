@@ -1131,7 +1131,7 @@ const ui = new UIController(state, {
     audio.unlock();
     audio.playUnlock();
     particles.spawnConfetti(playerKart.x, playerKart.y + 3.2, playerKart.z, 22);
-    return `Unlocked all ${cfg.unlockedItems.length} customizations (incl. Prism Nova & Crimson Visor)!`;
+    return `Unlocked all ${cfg.unlockedItems.length} customizations (incl. Prism Nova, Crimson Visor & Mint Breeze)!`;
   },
   onDevAddCoins(amount = 10000) {
     const cfg = state.playerConfig;
@@ -2085,7 +2085,7 @@ function runSelfTests() {
     fsBtns.length >= 3 && hasAppleCapable && hasViewportCover && hasManifest && noPlainFireText && emptyStateOk && spinStateOk && armedStateOk,
     `fsBtns=${fsBtns.length}, pwa=${hasAppleCapable && hasViewportCover && hasManifest}, btn=${emptyStateOk && spinStateOk && armedStateOk}`);
 
-  // 17. Legendary Prism Nova & Crimson Visor skins, sculpted rounded driver, Blitz Coins Shop & Hidden Dev UI
+  // 17. Legendary Prism Nova, Crimson Visor & Mint Breeze skins, sculpted rounded driver, Blitz Coins Shop & Hidden Dev UI
   const kPrism = mkDummy('tPrism');
   kPrism.setLoadout({
     character: { style: 'classic', skinColor: 'peach', suitColor: 'cobalt', hat: 'none' },
@@ -2093,7 +2093,7 @@ function runSelfTests() {
   });
   const prismTexOk = Boolean(kPrism.primaryMat.map);
   const prismDetailsOk = kPrism.skinDetailGroup.children.length >= 4;
-  const prismFlameOk = [0x74f0ff, 0xf2fbff, 0xa8ecff, 0xffdbe4].includes(kPrism.getBoostFlameColor());
+  const prismFlameOk = [0xf8f6f2, 0xffd5c8, 0xffb8a8, 0xf29a9a].includes(kPrism.getBoostFlameColor());
   const driverSculptedOk = Boolean(kPrism.driverUpperGroup) && kPrism.driverUpperGroup.children.length >= 16;
   cleanup(kPrism);
 
@@ -2107,24 +2107,36 @@ function runSelfTests() {
   const crimsonFlameOk = [0xff243b, 0xff5a14, 0xff9f1c, 0xffd04d].includes(kCrimson.getBoostFlameColor());
   cleanup(kCrimson);
 
+  const kMint = mkDummy('tMint');
+  kMint.setLoadout({
+    character: { style: 'classic', skinColor: 'peach', suitColor: 'lime', hat: 'none' },
+    kart: { skin: 'mint_breeze', chassis: 'classic', primaryColor: 'crimson', accentColor: 'white', wheels: 'standard', spoiler: 'classic', trail: 'cyan' },
+  });
+  const mintTexOk = Boolean(kMint.primaryMat.map);
+  const mintDetailsOk = kMint.skinDetailGroup.children.length >= 7;
+  const mintFlameOk = [0x7fffd4, 0x7ee8c8, 0xffffff, 0xb8ffee].includes(kMint.getBoostFlameColor());
+  cleanup(kMint);
+
   const starterMock = { unlockedItems: getStarterUnlockedKeys() };
   const allMock = { unlockedItems: getAllShopItemKeys() };
   const shopLocksOk =
     isItemUnlocked(starterMock, 'chassis', 'classic') &&
     !isItemUnlocked(starterMock, 'kartSkin', 'prism_nova') &&
     !isItemUnlocked(starterMock, 'kartSkin', 'crimson_visor') &&
+    !isItemUnlocked(starterMock, 'kartSkin', 'mint_breeze') &&
     !isItemUnlocked(starterMock, 'chassis', 'cyber') &&
     isItemUnlocked(allMock, 'kartSkin', 'prism_nova') &&
-    isItemUnlocked(allMock, 'kartSkin', 'crimson_visor');
+    isItemUnlocked(allMock, 'kartSkin', 'crimson_visor') &&
+    isItemUnlocked(allMock, 'kartSkin', 'mint_breeze');
   const settingsUiOk =
     Boolean(document.getElementById('btn-settings')) &&
     document.getElementById('settings-version')?.textContent === APP_VERSION &&
     Boolean(document.getElementById('dev-auth-modal')) &&
     Boolean(document.getElementById('dev-menu-modal')) &&
     DEV_PASS_SHA256.length === 64;
-  check('Legendary skins (Prism Nova & Crimson Visor), driver & shop UI',
-    prismTexOk && prismDetailsOk && prismFlameOk && crimsonTexOk && crimsonDetailsOk && crimsonFlameOk && driverSculptedOk && shopLocksOk && settingsUiOk,
-    `prism=${prismTexOk && prismDetailsOk && prismFlameOk}, crimson=${crimsonTexOk && crimsonDetailsOk && crimsonFlameOk}, driver=${driverSculptedOk}, shop=${shopLocksOk}`);
+  check('Legendary skins (Prism Nova, Crimson Visor & Mint Breeze), driver & shop UI',
+    prismTexOk && prismDetailsOk && prismFlameOk && crimsonTexOk && crimsonDetailsOk && crimsonFlameOk && mintTexOk && mintDetailsOk && mintFlameOk && driverSculptedOk && shopLocksOk && settingsUiOk,
+    `prism=${prismTexOk && prismDetailsOk && prismFlameOk}, crimson=${crimsonTexOk && crimsonDetailsOk && crimsonFlameOk}, mint=${mintTexOk && mintDetailsOk && mintFlameOk}, driver=${driverSculptedOk}, shop=${shopLocksOk}`);
 
   // 18. Isolated Guest vs Google account storage & Sign-Out reset (account progress never leaks to Guest!)
   const prevGuestRaw = localStorage.getItem(GUEST_STORAGE_KEY);
@@ -2185,7 +2197,7 @@ function runSelfTests() {
   const menuText = document.getElementById('menu-overlay')?.innerText || '';
   const noMenuEmojis = !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(menuText);
   check('3D Garage thumbnails & vector UI icons',
-    thumbsGenerated && thumbCount >= 26 && renderedImgs.length >= 26 && tabSvgs === 3 && noMenuEmojis,
+    thumbsGenerated && thumbCount >= 27 && renderedImgs.length >= 27 && tabSvgs === 3 && noMenuEmojis,
     `cached=${thumbCount}, imgs=${renderedImgs.length}, tabSvgs=${tabSvgs}, emojiFree=${noMenuEmojis}`);
 
   // 20. Garage 3D preview mouse/touch orbit, vertical tilt clamp, inertia & auto-spin resume

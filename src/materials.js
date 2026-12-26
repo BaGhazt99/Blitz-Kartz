@@ -9,6 +9,7 @@ let cachedPrismNovaTex = null;
 let cachedPrismEmblemTex = null;
 let cachedCrimsonBodyTex = null;
 let cachedCrimsonOledTex = null;
+let cachedMintBodyTex = null;
 
 // Crisp 3-step cel-shading gradient map for stylized cartoon surfaces
 export function getToonGradientMap() {
@@ -671,8 +672,8 @@ export function createTurntableTexture(themeId) {
 }
 
 
-// Legendary "Prism Nova": pearl-white / brushed silver geometric faceted prism finish
-// with subtle iridescent peach-pink and icy-blue light reflections.
+// Legendary "Prism Nova": glossy pearl-white (#f4f2ef) & warm brushed champagne-silver (#e2dfd9)
+// geometric faceted prism finish with subtle iridescent peach / rose-coral shards (zero blue/cyan).
 export function getPrismNovaTexture() {
   if (cachedPrismNovaTex) return cachedPrismNovaTex;
   const c = document.createElement('canvas');
@@ -680,43 +681,43 @@ export function getPrismNovaTexture() {
   c.height = 512;
   const ctx = c.getContext('2d');
 
-  // Pearl-white & brushed silver base gradient
+  // Warm pearl-white & champagne-silver metallic base gradient
   const base = ctx.createLinearGradient(0, 0, 512, 512);
-  base.addColorStop(0.0, '#fbfdff');
-  base.addColorStop(0.32, '#eaf2fc');
-  base.addColorStop(0.65, '#f8eff4');
-  base.addColorStop(1.0, '#e2eefb');
+  base.addColorStop(0.0, '#f8f6f3');
+  base.addColorStop(0.32, '#ece9e3');
+  base.addColorStop(0.66, '#f6eeeb');
+  base.addColorStop(1.0, '#e2dfd9');
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle iridescent peach-pink & icy-blue prism light washes
-  const pinkWash = ctx.createRadialGradient(130, 140, 20, 130, 140, 290);
-  pinkWash.addColorStop(0, 'rgba(255, 192, 182, 0.42)');
-  pinkWash.addColorStop(0.55, 'rgba(255, 170, 215, 0.18)');
-  pinkWash.addColorStop(1, 'rgba(255, 192, 182, 0)');
-  ctx.fillStyle = pinkWash;
+  // Subtle warm iridescent peach & rose-coral prism light reflections
+  const peachWash = ctx.createRadialGradient(135, 145, 18, 135, 145, 295);
+  peachWash.addColorStop(0, 'rgba(255, 184, 168, 0.42)');
+  peachWash.addColorStop(0.55, 'rgba(242, 154, 154, 0.18)');
+  peachWash.addColorStop(1, 'rgba(255, 184, 168, 0)');
+  ctx.fillStyle = peachWash;
   ctx.fillRect(0, 0, 512, 512);
 
-  const iceWash = ctx.createRadialGradient(390, 360, 20, 390, 360, 310);
-  iceWash.addColorStop(0, 'rgba(116, 236, 255, 0.45)');
-  iceWash.addColorStop(0.55, 'rgba(145, 212, 255, 0.2)');
-  iceWash.addColorStop(1, 'rgba(116, 236, 255, 0)');
-  ctx.fillStyle = iceWash;
+  const coralWash = ctx.createRadialGradient(388, 368, 18, 388, 368, 305);
+  coralWash.addColorStop(0, 'rgba(242, 154, 154, 0.34)');
+  coralWash.addColorStop(0.55, 'rgba(255, 206, 188, 0.18)');
+  coralWash.addColorStop(1, 'rgba(242, 154, 154, 0)');
+  ctx.fillStyle = coralWash;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Sharp geometric faceted prism triangles
+  // Sharp geometric faceted prism shards reflecting warm pearl, brushed silver-grey & peach/rose-coral
   const facets = [
-    [[0, 0], [260, 0], [160, 210], 'rgba(255, 255, 255, 0.44)'],
-    [[260, 0], [512, 0], [370, 190], 'rgba(150, 224, 255, 0.22)'],
-    [[260, 0], [370, 190], [160, 210], 'rgba(255, 206, 196, 0.24)'],
-    [[0, 0], [160, 210], [0, 340], 'rgba(216, 228, 245, 0.28)'],
-    [[160, 210], [370, 190], [290, 385], 'rgba(255, 255, 255, 0.36)'],
-    [[370, 190], [512, 0], [512, 290], 'rgba(128, 235, 255, 0.26)'],
-    [[370, 190], [512, 290], [290, 385], 'rgba(255, 195, 212, 0.22)'],
-    [[0, 340], [160, 210], [290, 385], 'rgba(165, 215, 255, 0.24)'],
-    [[0, 340], [290, 385], [140, 512], 'rgba(255, 255, 255, 0.35)'],
-    [[290, 385], [512, 290], [512, 512], 'rgba(130, 232, 255, 0.28)'],
-    [[140, 512], [290, 385], [512, 512], 'rgba(255, 210, 200, 0.24)'],
+    [[0, 0], [260, 0], [160, 210], 'rgba(255, 253, 250, 0.48)'],
+    [[260, 0], [512, 0], [370, 190], 'rgba(220, 215, 208, 0.34)'],
+    [[260, 0], [370, 190], [160, 210], 'rgba(255, 184, 168, 0.28)'],
+    [[0, 0], [160, 210], [0, 340], 'rgba(216, 211, 204, 0.32)'],
+    [[160, 210], [370, 190], [290, 385], 'rgba(255, 251, 247, 0.44)'],
+    [[370, 190], [512, 0], [512, 290], 'rgba(242, 154, 154, 0.22)'],
+    [[370, 190], [512, 290], [290, 385], 'rgba(255, 196, 182, 0.26)'],
+    [[0, 340], [160, 210], [290, 385], 'rgba(208, 203, 196, 0.28)'],
+    [[0, 340], [290, 385], [140, 512], 'rgba(255, 252, 248, 0.42)'],
+    [[290, 385], [512, 290], [512, 512], 'rgba(226, 223, 217, 0.36)'],
+    [[140, 512], [290, 385], [512, 512], 'rgba(255, 184, 168, 0.26)'],
   ];
 
   for (const [p1, p2, p3, fill] of facets) {
@@ -727,21 +728,21 @@ export function getPrismNovaTexture() {
     ctx.closePath();
     ctx.fillStyle = fill;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.strokeStyle = 'rgba(255, 252, 248, 0.72)';
     ctx.lineWidth = 2;
     ctx.stroke();
   }
 
-  // Crisp metallic geometric prism accent hairlines + brushed silver micro-grain
-  ctx.strokeStyle = 'rgba(125, 185, 235, 0.35)';
-  ctx.lineWidth = 1.5;
+  // Crisp warm brushed-silver geometric prism hairlines + satin metal micro-grain
+  ctx.strokeStyle = 'rgba(196, 184, 178, 0.42)';
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(0, 160); ctx.lineTo(512, 340);
   ctx.moveTo(190, 0); ctx.lineTo(355, 512);
   ctx.moveTo(512, 85); ctx.lineTo(95, 512);
   ctx.stroke();
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.fillStyle = 'rgba(255, 252, 248, 0.18)';
   for (let y = 0; y < 512; y += 6) {
     ctx.fillRect(0, y, 512, 1);
   }
@@ -753,7 +754,7 @@ export function getPrismNovaTexture() {
   return tex;
 }
 
-// Clean original sci-fi geometric prism chevron emblem for Prism Nova side pods & rear wing (zero brand text)
+// Clean original sci-fi geometric prism chevron emblem for Prism Nova side pods & rear wing (pearl/silver/peach, zero blue)
 export function getPrismNovaEmblemTexture() {
   if (cachedPrismEmblemTex) return cachedPrismEmblemTex;
   const c = document.createElement('canvas');
@@ -761,28 +762,29 @@ export function getPrismNovaEmblemTexture() {
   c.height = 80;
   const ctx = c.getContext('2d');
 
-  // Sleek dark titanium trim plate with glowing ice-blue border
-  ctx.fillStyle = '#0f172a';
+  // Sleek warm charcoal-titanium trim plate with brushed champagne-silver border
+  ctx.fillStyle = '#201d21';
   ctx.fillRect(4, 4, 248, 72);
-  ctx.strokeStyle = '#74f0ff';
+  ctx.strokeStyle = '#e2dfd9';
   ctx.lineWidth = 4;
   ctx.strokeRect(6, 6, 244, 68);
 
-  // Subtle iridescent icy-blue to peach light strip along bottom
+  // Warm pearl-white to peach/rose-coral iridescent strip along bottom
   const bar = ctx.createLinearGradient(14, 0, 242, 0);
-  bar.addColorStop(0, '#74f0ff');
-  bar.addColorStop(0.5, '#ffffff');
-  bar.addColorStop(1, '#ffb8c4');
+  bar.addColorStop(0, '#e2dfd9');
+  bar.addColorStop(0.35, '#f8f5f0');
+  bar.addColorStop(0.7, '#ffb8a8');
+  bar.addColorStop(1, '#f29a9a');
   ctx.fillStyle = bar;
   ctx.fillRect(14, 60, 228, 5);
 
   // Clean original geometric prism diamond + twin speed chevrons
   ctx.save();
-  ctx.shadowColor = '#66f0ff';
-  ctx.shadowBlur = 10;
+  ctx.shadowColor = '#ffb8a8';
+  ctx.shadowBlur = 9;
 
-  // Center faceted prism diamond
-  ctx.fillStyle = '#ffffff';
+  // Center faceted pearl & champagne prism diamond
+  ctx.fillStyle = '#f8f6f2';
   ctx.beginPath();
   ctx.moveTo(128, 14);
   ctx.lineTo(154, 36);
@@ -791,7 +793,7 @@ export function getPrismNovaEmblemTexture() {
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = '#74f0ff';
+  ctx.fillStyle = '#ffb8a8';
   ctx.beginPath();
   ctx.moveTo(128, 14);
   ctx.lineTo(154, 36);
@@ -799,8 +801,8 @@ export function getPrismNovaEmblemTexture() {
   ctx.closePath();
   ctx.fill();
 
-  // Flanking geometric sci-fi prism bars/chevrons
-  ctx.strokeStyle = '#74f0ff';
+  // Flanking warm silver & rose-coral geometric prism chevrons
+  ctx.strokeStyle = '#e8e4dc';
   ctx.lineWidth = 5;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -811,13 +813,13 @@ export function getPrismNovaEmblemTexture() {
     ctx.lineTo(128 + dir * 40, 48);
     ctx.stroke();
 
-    ctx.strokeStyle = '#ffb8c4';
+    ctx.strokeStyle = '#ffb8a8';
     ctx.beginPath();
     ctx.moveTo(128 + dir * 64, 26);
     ctx.lineTo(128 + dir * 78, 35);
     ctx.lineTo(128 + dir * 64, 44);
     ctx.stroke();
-    ctx.strokeStyle = '#74f0ff';
+    ctx.strokeStyle = '#e8e4dc';
   }
   ctx.restore();
 
@@ -1041,5 +1043,56 @@ export function getCrimsonVisorOledTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   cachedCrimsonOledTex = tex;
+  return tex;
+}
+
+// Legendary "Mint Breeze": bright, clean pastel mint flagship finish (#7ee8c8)
+// with soft satin-mint (#5cd6b4) border contour lines and gentle sheen (zero dark green, zero brand text).
+export function getMintBreezeBodyTexture() {
+  if (cachedMintBodyTex) return cachedMintBodyTex;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+
+  // Clean bright pastel-mint base centered on #7ee8c8
+  const base = ctx.createLinearGradient(0, 0, 512, 512);
+  base.addColorStop(0.0, '#74e3c2');
+  base.addColorStop(0.35, '#7ee8c8');
+  base.addColorStop(0.7, '#89edd0');
+  base.addColorStop(1.0, '#72e0be');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle soft pastel sheen that defines contours without bleaching white
+  const sheen = ctx.createLinearGradient(50, 0, 440, 512);
+  sheen.addColorStop(0.0, 'rgba(218, 255, 244, 0)');
+  sheen.addColorStop(0.4, 'rgba(218, 255, 244, 0.14)');
+  sheen.addColorStop(0.5, 'rgba(235, 255, 249, 0.22)');
+  sheen.addColorStop(0.62, 'rgba(218, 255, 244, 0.06)');
+  sheen.addColorStop(1.0, 'rgba(92, 214, 180, 0.08)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Soft satin-mint (#5cd6b4) perimeter border & delicate contour lines
+  ctx.strokeStyle = 'rgba(92, 214, 180, 0.72)';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(10, 10, 492, 492);
+  ctx.strokeStyle = 'rgba(205, 255, 240, 0.52)';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(22, 22, 468, 468);
+
+  // Minimalist geometric hood contour lines (zero logos or text)
+  ctx.strokeStyle = 'rgba(92, 214, 180, 0.48)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(188, 0); ctx.lineTo(174, 512);
+  ctx.moveTo(324, 0); ctx.lineTo(338, 512);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedMintBodyTex = tex;
   return tex;
 }

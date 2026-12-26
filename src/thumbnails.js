@@ -16,6 +16,7 @@ import {
   HEAD_RADIUS,
   buildChassisInto,
   buildCrimsonVisorDetailsInto,
+  buildMintBreezeDetailsInto,
   buildPrismNovaDetailsInto,
   buildSpoilerInto,
   buildWheelsInto,
@@ -23,7 +24,11 @@ import {
   createHatMesh,
   disposeGroupContents,
 } from './kart.js';
-import { getCrimsonVisorBodyTexture, getPrismNovaTexture } from './materials.js';
+import {
+  getCrimsonVisorBodyTexture,
+  getMintBreezeBodyTexture,
+  getPrismNovaTexture,
+} from './materials.js';
 
 const THUMB_SIZE = 112;
 
@@ -69,7 +74,7 @@ function ensureOffscreenContext() {
     keyLight.position.set(4.5, 6.2, 5.4);
     offscreenScene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x74f0ff, 0.62);
+    const rimLight = new THREE.DirectionalLight(0xf6f0ea, 0.58);
     rimLight.position.set(-4.5, 3.0, -4.2);
     offscreenScene.add(rimLight);
 
@@ -113,14 +118,15 @@ function makePreviewMats({
   headLight = 0xfff8cf,
   prism = false,
   crimson = false,
+  mint = false,
 } = {}) {
   return {
     primaryMat: prism
       ? new THREE.MeshStandardMaterial({
-          color: 0xffffff,
+          color: 0xf4f2ef,
           map: getPrismNovaTexture(),
-          roughness: 0.14,
-          metalness: 0.42,
+          roughness: 0.16,
+          metalness: 0.36,
         })
       : crimson
         ? new THREE.MeshStandardMaterial({
@@ -129,11 +135,20 @@ function makePreviewMats({
             roughness: 0.4,
             metalness: 0.28,
           })
-        : new THREE.MeshStandardMaterial({
-            color: primary,
-            roughness: 0.26,
-            metalness: 0.14,
-          }),
+        : mint
+          ? new THREE.MeshStandardMaterial({
+              color: 0xffffff,
+              map: getMintBreezeBodyTexture(),
+              roughness: 0.45,
+              metalness: 0.1,
+              emissive: 0x14332a,
+              emissiveIntensity: 0.15,
+            })
+          : new THREE.MeshStandardMaterial({
+              color: primary,
+              roughness: 0.26,
+              metalness: 0.14,
+            }),
     accentMat: new THREE.MeshStandardMaterial({
       color: accent,
       roughness: 0.24,
@@ -277,13 +292,24 @@ function renderChassisThumb(chassisId) {
 function renderKartSkinThumb(skinId) {
   const isPrism = skinId === 'prism_nova';
   const isCrimson = skinId === 'crimson_visor';
+  const isMint = skinId === 'mint_breeze';
   const mats = makePreviewMats({
-    primary: isPrism || isCrimson ? 0xffffff : 0xff3855,
-    accent: isPrism ? 0x74f0ff : isCrimson ? 0x5a0e1d : 0xffd426,
-    headLight: isPrism ? 0x74f0ff : isCrimson ? 0xffb347 : 0xfff8cf,
+    primary: isPrism ? 0xf4f2ef : isCrimson || isMint ? 0xffffff : 0xff3855,
+    accent: isPrism ? 0xe2dfd9 : isCrimson ? 0x5a0e1d : isMint ? 0x5cd6b4 : 0xffd426,
+    headLight: isPrism ? 0xfff5e8 : isCrimson ? 0xffb347 : isMint ? 0xd8fff2 : 0xfff8cf,
     prism: isPrism,
     crimson: isCrimson,
+    mint: isMint,
   });
+  if (isPrism) {
+    mats.accentMat.roughness = 0.18;
+    mats.accentMat.metalness = 0.62;
+  } else if (isMint) {
+    mats.accentMat.roughness = 0.4;
+    mats.accentMat.metalness = 0.12;
+    mats.accentMat.emissive.setHex(0x14332a);
+    mats.accentMat.emissiveIntensity = 0.15;
+  }
 
   const kartGrp = new THREE.Group();
   buildChassisInto(kartGrp, 'classic', mats);
@@ -292,20 +318,25 @@ function renderKartSkinThumb(skinId) {
     buildPrismNovaDetailsInto(kartGrp, 'gt');
   } else if (isCrimson) {
     buildCrimsonVisorDetailsInto(kartGrp, 'none');
+  } else if (isMint) {
+    buildMintBreezeDetailsInto(kartGrp, 'classic');
   }
   const wMeshes = [];
   const fPivots = [];
-  buildWheelsInto(kartGrp, isPrism ? 'prism' : isCrimson ? 'crimson' : 'standard', mats, wMeshes, fPivots);
+  buildWheelsInto(kartGrp, isPrism ? 'prism' : isCrimson ? 'crimson' : isMint ? 'mint' : 'standard', mats, wMeshes, fPivots);
   stageGroup.add(kartGrp);
 
   // Frame each flagship skin to showcase its signature details:
-  // - Prism Nova: side-front 3/4 showing pearl prism facets, icy-blue neon rims & prism crest
+  // - Prism Nova: side-front 3/4 showing pearl prism facets, warm silver/peach rims & prism crest
   // - Crimson Visor: rear-side 3/4 showing satin burgundy finish, glowing OLED rear visor, dual optics & amber rims
+  // - Mint Breeze: rear-side 3/4 showing glossy pastel-mint glass, 3-lens black camera pill + flash & glowing mint rims
   const url = isPrism
     ? snapStage([4.05, 2.55, 2.88], [0, 0.88, -0.02], 39)
     : isCrimson
       ? snapStage([3.35, 2.42, -3.55], [0, 0.96, -0.25], 39)
-      : snapStage([3.52, 2.12, 3.48], [0, 0.78, 0.04], 39);
+      : isMint
+        ? snapStage([3.42, 2.38, -3.52], [0, 0.94, -0.22], 39)
+        : snapStage([3.52, 2.12, 3.48], [0, 0.78, 0.04], 39);
 
   disposeGroupContents(stageGroup);
   disposePreviewMats(mats);
@@ -408,6 +439,7 @@ export function ensureThumbnails(group = 'all') {
       thumbCache.set(shopItemKey('kartSkin', 'none'), renderKartSkinThumb('none'));
       thumbCache.set(shopItemKey('kartSkin', 'prism_nova'), renderKartSkinThumb('prism_nova'));
       thumbCache.set(shopItemKey('kartSkin', 'crimson_visor'), renderKartSkinThumb('crimson_visor'));
+      thumbCache.set(shopItemKey('kartSkin', 'mint_breeze'), renderKartSkinThumb('mint_breeze'));
       for (const ch of KART_CHASSIS) {
         thumbCache.set(shopItemKey('chassis', ch.id), renderChassisThumb(ch.id));
       }

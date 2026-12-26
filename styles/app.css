@@ -563,19 +563,11 @@ body.orbit-dragging #game-canvas {
   background: rgba(255, 255, 255, 0.14);
 }
 
-/* Special / Legendary Kart Skin Selector (Custom + Prism Nova + Crimson Visor) */
+/* Special / Legendary Kart Skin Selector (2x2: Custom + Prism Nova + Crimson Visor + Mint Breeze) */
 .skin-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 6px;
-}
-.skin-card.skin-none {
-  grid-column: 1 / -1;
-  padding: 4px 10px;
-}
-.skin-card.skin-none .skin-thumb-wrap {
-  width: 40px;
-  height: 40px;
 }
 .skin-card {
   position: relative;
@@ -602,12 +594,16 @@ body.orbit-dragging #game-canvas {
   box-shadow: 0 1px 0 var(--ink);
 }
 .skin-card.legendary {
-  background: linear-gradient(135deg, #f8fbff 0%, #d8f4ff 48%, #ffe3ea 100%);
+  background: linear-gradient(135deg, #fbfaf8 0%, #eae6df 48%, #ffded6 100%);
   color: var(--ink);
-  box-shadow: 0 4px 0 var(--ink), 0 0 14px rgba(116, 240, 255, 0.35), inset 0 2px 0 #ffffff;
+  box-shadow: 0 4px 0 var(--ink), 0 0 14px rgba(255, 184, 168, 0.38), inset 0 2px 0 #ffffff;
 }
 .skin-card.legendary.locked {
-  background: linear-gradient(135deg, #cbd8eb 0%, #98c7de 52%, #d9bfc9 100%);
+  background: linear-gradient(135deg, #dcd9d3 0%, #c8c2ba 52%, #dfc4be 100%);
+}
+.skin-card.legendary.skin-prism_nova .legendary-tag {
+  background: linear-gradient(90deg, #241f26, #3d3440);
+  color: #ffd0c4;
 }
 .skin-card.legendary.skin-crimson_visor {
   background: linear-gradient(135deg, #4b0a18 0%, #86152a 52%, #b5243b 100%);
@@ -623,13 +619,30 @@ body.orbit-dragging #game-canvas {
   color: #ffab40;
   border-color: #1a1a2e;
 }
+.skin-card.legendary.skin-mint_breeze {
+  background: linear-gradient(135deg, #b8f7e4 0%, #7ee8c8 52%, #5cd6b4 100%);
+  color: var(--ink);
+  box-shadow: 0 4px 0 var(--ink), 0 0 14px rgba(127, 255, 212, 0.48), inset 0 2px 0 #dcfff4;
+}
+.skin-card.legendary.skin-mint_breeze.locked {
+  background: linear-gradient(135deg, #98c9ba 0%, #75b5a1 55%, #5e9f8b 100%);
+}
+.skin-card.legendary.skin-mint_breeze .legendary-tag {
+  background: linear-gradient(90deg, #132421, #1d453b);
+  color: #7fffd4;
+  border-color: #1a1a2e;
+}
 .skin-card.active {
-  outline: 3px solid #74f0ff;
-  box-shadow: 0 4px 0 var(--ink), 0 0 18px rgba(116, 240, 255, 0.72);
+  outline: 3px solid #ffb8a8;
+  box-shadow: 0 4px 0 var(--ink), 0 0 18px rgba(255, 184, 168, 0.78);
 }
 .skin-card.skin-crimson_visor.active {
   outline: 3px solid #ff942e;
   box-shadow: 0 4px 0 var(--ink), 0 0 18px rgba(255, 122, 24, 0.78);
+}
+.skin-card.skin-mint_breeze.active {
+  outline: 3px solid #7fffd4;
+  box-shadow: 0 4px 0 var(--ink), 0 0 18px rgba(127, 255, 212, 0.88);
 }
 .skin-card:not(.legendary).active {
   background: linear-gradient(180deg, #ffe24a 0%, #ffad12 100%);

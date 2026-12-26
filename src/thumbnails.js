@@ -15,6 +15,7 @@ import {
 import {
   HEAD_RADIUS,
   buildChassisInto,
+  buildCrimsonVisorDetailsInto,
   buildPrismNovaDetailsInto,
   buildSpoilerInto,
   buildWheelsInto,
@@ -22,7 +23,7 @@ import {
   createHatMesh,
   disposeGroupContents,
 } from './kart.js';
-import { getPrismNovaTexture } from './materials.js';
+import { getCrimsonVisorBodyTexture, getPrismNovaTexture } from './materials.js';
 
 const THUMB_SIZE = 112;
 
@@ -111,6 +112,7 @@ function makePreviewMats({
   accent = 0xf8fafc,
   headLight = 0xfff8cf,
   prism = false,
+  crimson = false,
 } = {}) {
   return {
     primaryMat: prism
@@ -120,11 +122,18 @@ function makePreviewMats({
           roughness: 0.14,
           metalness: 0.42,
         })
-      : new THREE.MeshStandardMaterial({
-          color: primary,
-          roughness: 0.26,
-          metalness: 0.14,
-        }),
+      : crimson
+        ? new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            map: getCrimsonVisorBodyTexture(),
+            roughness: 0.4,
+            metalness: 0.28,
+          })
+        : new THREE.MeshStandardMaterial({
+            color: primary,
+            roughness: 0.26,
+            metalness: 0.14,
+          }),
     accentMat: new THREE.MeshStandardMaterial({
       color: accent,
       roughness: 0.24,
@@ -267,29 +276,36 @@ function renderChassisThumb(chassisId) {
 
 function renderKartSkinThumb(skinId) {
   const isPrism = skinId === 'prism_nova';
+  const isCrimson = skinId === 'crimson_visor';
   const mats = makePreviewMats({
-    primary: isPrism ? 0xffffff : 0xff3855,
-    accent: isPrism ? 0x74f0ff : 0xffd426,
-    headLight: isPrism ? 0x74f0ff : 0xfff8cf,
+    primary: isPrism || isCrimson ? 0xffffff : 0xff3855,
+    accent: isPrism ? 0x74f0ff : isCrimson ? 0x5a0e1d : 0xffd426,
+    headLight: isPrism ? 0x74f0ff : isCrimson ? 0xffb347 : 0xfff8cf,
     prism: isPrism,
+    crimson: isCrimson,
   });
 
   const kartGrp = new THREE.Group();
   buildChassisInto(kartGrp, 'classic', mats);
-  buildSpoilerInto(kartGrp, isPrism ? 'gt' : 'classic', mats);
+  buildSpoilerInto(kartGrp, isPrism ? 'gt' : isCrimson ? 'none' : 'classic', mats);
   if (isPrism) {
     buildPrismNovaDetailsInto(kartGrp, 'gt');
+  } else if (isCrimson) {
+    buildCrimsonVisorDetailsInto(kartGrp, 'none');
   }
   const wMeshes = [];
   const fPivots = [];
-  buildWheelsInto(kartGrp, isPrism ? 'prism' : 'standard', mats, wMeshes, fPivots);
+  buildWheelsInto(kartGrp, isPrism ? 'prism' : isCrimson ? 'crimson' : 'standard', mats, wMeshes, fPivots);
   stageGroup.add(kartGrp);
 
-  // For Prism Nova, angle slightly further to the side-3/4 with clean framing margin so the
-  // pearl prism nose, glowing icy-blue neon rims, side-pod prism crest, and triple-lens deck all pop.
+  // Frame each flagship skin to showcase its signature details:
+  // - Prism Nova: side-front 3/4 showing pearl prism facets, icy-blue neon rims & prism crest
+  // - Crimson Visor: rear-side 3/4 showing satin burgundy finish, glowing OLED rear visor, dual optics & amber rims
   const url = isPrism
     ? snapStage([4.05, 2.55, 2.88], [0, 0.88, -0.02], 39)
-    : snapStage([3.52, 2.12, 3.48], [0, 0.78, 0.04], 39);
+    : isCrimson
+      ? snapStage([3.35, 2.42, -3.55], [0, 0.96, -0.25], 39)
+      : snapStage([3.52, 2.12, 3.48], [0, 0.78, 0.04], 39);
 
   disposeGroupContents(stageGroup);
   disposePreviewMats(mats);
@@ -391,6 +407,7 @@ export function ensureThumbnails(group = 'all') {
     } else if (g === 'kart') {
       thumbCache.set(shopItemKey('kartSkin', 'none'), renderKartSkinThumb('none'));
       thumbCache.set(shopItemKey('kartSkin', 'prism_nova'), renderKartSkinThumb('prism_nova'));
+      thumbCache.set(shopItemKey('kartSkin', 'crimson_visor'), renderKartSkinThumb('crimson_visor'));
       for (const ch of KART_CHASSIS) {
         thumbCache.set(shopItemKey('chassis', ch.id), renderChassisThumb(ch.id));
       }

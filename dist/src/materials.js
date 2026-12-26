@@ -7,6 +7,8 @@ let cachedToonMap = null;
 let cachedTireTex = null;
 let cachedPrismNovaTex = null;
 let cachedPrismEmblemTex = null;
+let cachedCrimsonBodyTex = null;
+let cachedCrimsonOledTex = null;
 
 // Crisp 3-step cel-shading gradient map for stylized cartoon surfaces
 export function getToonGradientMap() {
@@ -894,5 +896,150 @@ export function createPlanetRingTexture() {
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Legendary "Crimson Visor": deep satin/matte crimson-burgundy flagship finish (#7a1426 to #9e1b32)
+// with subtle brushed dark-crimson metallic seams and warm molten amber edge accents (zero brand text).
+export function getCrimsonVisorBodyTexture() {
+  if (cachedCrimsonBodyTex) return cachedCrimsonBodyTex;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+
+  // Rich satin burgundy-crimson flagship base gradient
+  const base = ctx.createLinearGradient(0, 0, 512, 512);
+  base.addColorStop(0.0, '#6a1020');
+  base.addColorStop(0.35, '#8c172c');
+  base.addColorStop(0.68, '#9e1b32');
+  base.addColorStop(1.0, '#640f1e');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Soft sculpted satin light highlight across center contours
+  const sheen = ctx.createRadialGradient(256, 210, 24, 256, 210, 290);
+  sheen.addColorStop(0, 'rgba(255, 118, 128, 0.24)');
+  sheen.addColorStop(0.5, 'rgba(180, 28, 56, 0.10)');
+  sheen.addColorStop(1, 'rgba(54, 6, 16, 0.22)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle matte anodized micro-grain texture
+  for (let i = 0; i < 1600; i++) {
+    const x = hash2(i * 2.13) * 512;
+    const y = hash2(i * 5.71) * 512;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 195, 185, 0.032)' : 'rgba(28, 2, 8, 0.075)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Brushed metallic dark-crimson flagship contour panel seams
+  ctx.strokeStyle = 'rgba(42, 4, 12, 0.45)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(18, 18, 476, 476);
+  ctx.strokeStyle = 'rgba(255, 122, 68, 0.22)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(24, 24, 464, 464);
+
+  // Sleek aerodynamic center hood contour lines
+  ctx.strokeStyle = 'rgba(255, 152, 84, 0.20)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(192, 0); ctx.lineTo(176, 512);
+  ctx.moveTo(320, 0); ctx.lineTo(336, 512);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedCrimsonBodyTex = tex;
+  return tex;
+}
+
+// Procedural glowing OLED mini-display texture for the right half of the Crimson Visor rear module:
+// Warm molten amber / orange-red light curves + sleek minimalist glowing clock/speed accent.
+export function getCrimsonVisorOledTexture() {
+  if (cachedCrimsonOledTex) return cachedCrimsonOledTex;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 160;
+  const ctx = c.getContext('2d');
+
+  // Deep pure-OLED obsidian glass backdrop
+  ctx.fillStyle = '#07050b';
+  ctx.fillRect(0, 0, 256, 160);
+
+  // Warm molten ambient glow behind OLED ribbons
+  const glow = ctx.createRadialGradient(142, 92, 8, 142, 92, 126);
+  glow.addColorStop(0, 'rgba(255, 118, 24, 0.56)');
+  glow.addColorStop(0.45, 'rgba(220, 34, 42, 0.34)');
+  glow.addColorStop(1, 'rgba(15, 4, 10, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 256, 160);
+
+  // Sweeping glowing molten amber / orange-red light curves
+  const drawWave = (yShift, width, stroke) => {
+    ctx.save();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-10, 126 + yShift);
+    ctx.bezierCurveTo(64, 148 + yShift, 118, 22 + yShift, 266, 54 + yShift);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  const moltenGrad = ctx.createLinearGradient(0, 140, 256, 20);
+  moltenGrad.addColorStop(0.0, '#ff2644');
+  moltenGrad.addColorStop(0.45, '#ff7315');
+  moltenGrad.addColorStop(0.85, '#ffca44');
+  moltenGrad.addColorStop(1.0, '#fff3c4');
+
+  drawWave(6, 22, 'rgba(255, 68, 24, 0.35)');
+  drawWave(0, 11, moltenGrad);
+  drawWave(-2, 3.5, '#fff6d6');
+
+  // Secondary subtle crimson energy ribbon
+  ctx.strokeStyle = 'rgba(255, 52, 82, 0.65)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-8, 92);
+  ctx.bezierCurveTo(72, 116, 152, 74, 264, 108);
+  ctx.stroke();
+
+  // Sleek minimalist glowing OLED digital clock & speed accent (zero brand text)
+  ctx.save();
+  ctx.shadowColor = '#ff8822';
+  ctx.shadowBlur = 12;
+  ctx.font = '700 44px "Fredoka", "Rubik", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff5dc';
+  ctx.fillText('08:26', 128, 72);
+
+  // Minimalist glowing speed telemetry bar beneath readout
+  const barGrad = ctx.createLinearGradient(44, 0, 212, 0);
+  barGrad.addColorStop(0, '#ff2a48');
+  barGrad.addColorStop(0.6, '#ff8c1a');
+  barGrad.addColorStop(1, '#ffe47a');
+  ctx.fillStyle = barGrad;
+  ctx.fillRect(46, 118, 124, 7);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.fillRect(174, 118, 36, 7);
+
+  ctx.font = '700 15px "Rubik", system-ui, sans-serif';
+  ctx.fillStyle = '#ffd180';
+  ctx.fillText('TURBO  ·  OLED', 128, 140);
+  ctx.restore();
+
+  // Subtle thin glass highlight border around mini OLED viewport
+  ctx.strokeStyle = 'rgba(255, 168, 96, 0.45)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(4, 4, 248, 152);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cachedCrimsonOledTex = tex;
   return tex;
 }

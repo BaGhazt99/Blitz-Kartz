@@ -165,6 +165,15 @@ export const KART_SKINS = [
     price: 2500,
     desc: 'Pearl prism finish · triple-lens deck · icy-blue glow rims & trail',
   },
+  {
+    id: 'crimson_visor',
+    label: 'Crimson Visor',
+    shortLabel: 'Crimson Visor',
+    icon: '🔥',
+    tier: 'LEGENDARY',
+    price: 2800,
+    desc: 'Satin burgundy flagship · rear OLED visor & dual optics · molten amber rims & trail',
+  },
 ];
 
 export const KART_CHASSIS = [
@@ -293,7 +302,7 @@ export function getTrailById(id) {
 
 export function migrateLegacyShopKey(key) {
   if (typeof key !== 'string') return '';
-  if (key.startsWith('kartSkin:') && key !== 'kartSkin:none' && key !== 'kartSkin:prism_nova') {
+  if (key.startsWith('kartSkin:') && key !== 'kartSkin:none' && key !== 'kartSkin:prism_nova' && key !== 'kartSkin:crimson_visor') {
     return 'kartSkin:prism_nova';
   }
   return key;

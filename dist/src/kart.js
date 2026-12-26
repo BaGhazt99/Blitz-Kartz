@@ -15,6 +15,8 @@ import {
   normalizeLoadout,
 } from './config.js';
 import {
+  getCrimsonVisorBodyTexture,
+  getCrimsonVisorOledTexture,
   getPrismNovaEmblemTexture,
   getPrismNovaTexture,
   getTireTreadTexture,
@@ -26,6 +28,7 @@ import {
 export const HEAD_RADIUS = 0.45;
 const RAINBOW_HEXES = [0xff3855, 0xff9500, 0xffe033, 0x36d956, 0x00e5ff, 0x964bff, 0xff38b8];
 const PRISM_TRAIL_HEXES = [0x74f0ff, 0xf2fbff, 0xa8ecff, 0xffdbe4];
+const CRIMSON_TRAIL_HEXES = [0xff243b, 0xff5a14, 0xff9f1c, 0xffd04d];
 const UP_VEC = new THREE.Vector3(0, 1, 0);
 
 function addLimbSegment(parent, ax, ay, az, bx, by, bz, radius, mat, castShadow = true) {
@@ -163,6 +166,143 @@ export function buildPrismNovaDetailsInto(grp, spoilerId) {
   }
   rearBadge.rotation.y = Math.PI;
   grp.add(rearBadge);
+}
+
+// Signature 3D flagship details for Legendary "Crimson Visor" skin:
+// Wide dark rounded-rectangle rear glass visor with raised metallic crimson bezel, two vertically
+// stacked glossy dark optics with subtle blue reflections on the left, glowing molten-amber OLED
+// display on the right, plus below-visor dark pill sensor & warm-white LED flash dot (zero brand text).
+export function buildCrimsonVisorDetailsInto(grp, spoilerId) {
+  const bezelCrimsonMat = new THREE.MeshStandardMaterial({
+    color: 0x7a1426,
+    roughness: 0.24,
+    metalness: 0.72,
+  });
+  const darkTrimMat = new THREE.MeshStandardMaterial({
+    color: 0x450915,
+    roughness: 0.28,
+    metalness: 0.68,
+  });
+  const visorGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x080910,
+    roughness: 0.06,
+    metalness: 0.62,
+  });
+  const lensBarrelMat = new THREE.MeshStandardMaterial({
+    color: 0x26141d,
+    roughness: 0.22,
+    metalness: 0.76,
+  });
+  const lensGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x050914,
+    roughness: 0.04,
+    metalness: 0.72,
+  });
+  const blueCoatMat = new THREE.MeshBasicMaterial({ color: 0x2a69d4 });
+  const blueGlintMat = new THREE.MeshBasicMaterial({ color: 0x8cc2ff });
+  const amberGlowMat = new THREE.MeshBasicMaterial({ color: 0xff7b1c });
+  const flashLedMat = new THREE.MeshBasicMaterial({ color: 0xfff3d1 });
+  const oledMat = new THREE.MeshBasicMaterial({ map: getCrimsonVisorOledTexture() });
+
+  // Wide rear flagship visor module mounted cleanly above exhausts across the rear deck / spoiler face
+  const visorGrp = new THREE.Group();
+  const mountY = spoilerId === 'gt' ? 1.88 : spoilerId === 'classic' ? 1.78 : 1.76;
+  const mountZ = spoilerId === 'gt' ? -1.8 : spoilerId === 'classic' ? -1.76 : -1.38;
+  visorGrp.position.set(0, mountY, mountZ);
+  // Subtle upward tilt so both rear chase-cam and Garage 3/4 views showcase both lenses, OLED display, and sensors unobstructed
+  visorGrp.rotation.x = spoilerId === 'gt' || spoilerId === 'classic' ? -0.16 : -0.24;
+  visorGrp.rotation.y = Math.PI;
+
+  // Raised metallic crimson outer bezel
+  const outerBezelGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.56, 0.74, 0.2), {
+    depth: 0.14,
+    bevelEnabled: false,
+  });
+  outerBezelGeo.center();
+  const outerBezel = new THREE.Mesh(outerBezelGeo, bezelCrimsonMat);
+  outerBezel.castShadow = true;
+  visorGrp.add(outerBezel);
+
+  // Subtle molten amber accent lip around bezel edge
+  const rimGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.6, 0.78, 0.22), {
+    depth: 0.032,
+    bevelEnabled: false,
+  });
+  rimGeo.center();
+  const rim = new THREE.Mesh(rimGeo, amberGlowMat);
+  rim.position.z = 0.045;
+  visorGrp.add(rim);
+
+  // Wide dark obsidian glass visor surface
+  const glassGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.42, 0.6, 0.15), {
+    depth: 0.05,
+    bevelEnabled: false,
+  });
+  glassGeo.center();
+  const glassPlate = new THREE.Mesh(glassGeo, visorGlassMat);
+  glassPlate.position.z = 0.065;
+  visorGrp.add(glassPlate);
+
+  // Left side of visor (negative X when viewed from behind): TWO vertically stacked large glossy dark circular lenses
+  for (const ly of [0.155, -0.155]) {
+    const lx = -0.42;
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.145, 0.07, 18), lensBarrelMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(lx, ly, 0.095);
+    visorGrp.add(barrel);
+
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.078, 18), lensGlassMat);
+    lens.rotation.x = Math.PI / 2;
+    lens.position.set(lx, ly, 0.102);
+    visorGrp.add(lens);
+
+    // Subtle dark-blue optical anti-reflective lens ring & specular reflection glint
+    const blueRing = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.012, 6, 18), blueCoatMat);
+    blueRing.position.set(lx, ly, 0.142);
+    visorGrp.add(blueRing);
+
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 6), blueGlintMat);
+    glint.position.set(lx + 0.034, ly + 0.036, 0.144);
+    visorGrp.add(glint);
+  }
+
+  // Right side of visor (positive X when viewed from behind): glowing procedural OLED display
+  const oledScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.48), oledMat);
+  oledScreen.position.set(0.24, 0, 0.096);
+  visorGrp.add(oledScreen);
+
+  // Just below the visor: tiny dark pill sensor + bright warm-white LED flash dot
+  const pillSensor = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.13, 4, 8), visorGlassMat);
+  pillSensor.rotation.z = Math.PI / 2;
+  pillSensor.position.set(-0.14, -0.45, 0.04);
+  visorGrp.add(pillSensor);
+
+  const pillBezel = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.14, 4, 8), darkTrimMat);
+  pillBezel.rotation.z = Math.PI / 2;
+  pillBezel.position.set(-0.14, -0.45, 0.025);
+  visorGrp.add(pillBezel);
+
+  const flashDot = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.045, 12), flashLedMat);
+  flashDot.rotation.x = Math.PI / 2;
+  flashDot.position.set(0.14, -0.45, 0.045);
+  visorGrp.add(flashDot);
+
+  const flashHalo = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.012, 6, 14), amberGlowMat);
+  flashHalo.position.set(0.14, -0.45, 0.055);
+  visorGrp.add(flashHalo);
+
+  grp.add(visorGrp);
+
+  // Sleek brushed dark-crimson metallic side pod accent moldings + glowing amber energy strips (zero text)
+  for (const side of [-1, 1]) {
+    const molding = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 1.48), darkTrimMat);
+    molding.position.set(side * 1.29, 0.78, -0.08);
+    grp.add(molding);
+
+    const glowLine = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.055, 1.38), amberGlowMat);
+    glowLine.position.set(side * 1.295, 0.78, -0.08);
+    grp.add(glowLine);
+  }
 }
 
 export function disposeGroupContents(grp) {
@@ -674,6 +814,7 @@ export function buildWheelsInto(grp, wheelStyle, mats, wheelMeshes, frontWheelPi
 
   const { primaryMat, accentMat, chromeMat, darkMat } = mats;
   const isPrism = wheelStyle === 'prism';
+  const isCrimson = wheelStyle === 'crimson';
   const isOffroad = wheelStyle === 'offroad';
   const isGold = wheelStyle === 'gold';
   const isNeon = wheelStyle === 'neon';
@@ -689,7 +830,7 @@ export function buildWheelsInto(grp, wheelStyle, mats, wheelMeshes, frontWheelPi
 
   const tireMat = new THREE.MeshStandardMaterial({
     map: getTireTreadTexture(),
-    color: isNeon || isPrism ? 0x222938 : 0xffffff,
+    color: isNeon || isPrism || isCrimson ? 0x201c24 : 0xffffff,
     roughness: 0.92,
     metalness: 0.02,
   });
@@ -701,6 +842,9 @@ export function buildWheelsInto(grp, wheelStyle, mats, wheelMeshes, frontWheelPi
     : null;
   const prismIceMat = isPrism ? new THREE.MeshBasicMaterial({ color: 0x74f0ff }) : null;
   const prismPearlMat = isPrism ? new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.15, metalness: 0.55 }) : null;
+  const crimsonRimMat = isCrimson ? new THREE.MeshStandardMaterial({ color: 0x26141d, roughness: 0.24, metalness: 0.76 }) : null;
+  const crimsonAmberMat = isCrimson ? new THREE.MeshBasicMaterial({ color: 0xff7a18 }) : null;
+  const crimsonGlowMat = isCrimson ? new THREE.MeshBasicMaterial({ color: 0xff2644 }) : null;
 
   const wheelCoords = [
     { x: isOffroad ? -1.24 : -1.18, y: tireR, z: 0.96, front: true, scale: 0.95 },
@@ -727,6 +871,18 @@ export function buildWheelsInto(grp, wheelStyle, mats, wheelMeshes, frontWheelPi
       innerRing.position.x = outerSide + (wc.x < 0 ? -0.008 : 0.008);
       const hub = new THREE.Mesh(hubGeo, prismIceMat);
       wheelGrp.add(rim, iceRing, innerRing, hub);
+    } else if (isCrimson) {
+      // Deep dark-metallic rims with glowing fiery amber-orange & crimson neon rings
+      const rim = new THREE.Mesh(rimOuterGeo, crimsonRimMat);
+      const outerSide = wc.x < 0 ? -(tireW * 0.5 + 0.015) : (tireW * 0.5 + 0.015);
+      const amberRing = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.045, 8, 18), crimsonAmberMat);
+      amberRing.rotation.y = Math.PI / 2;
+      amberRing.position.x = outerSide;
+      const crimsonRing = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.026, 6, 16), crimsonGlowMat);
+      crimsonRing.rotation.y = Math.PI / 2;
+      crimsonRing.position.x = outerSide + (wc.x < 0 ? -0.008 : 0.008);
+      const hub = new THREE.Mesh(hubGeo, crimsonAmberMat);
+      wheelGrp.add(rim, amberRing, crimsonRing, hub);
     } else if (isGold) {
       const rim = new THREE.Mesh(rimOuterGeo, goldMat);
       const hub = new THREE.Mesh(hubGeo, darkMat);
@@ -939,6 +1095,10 @@ export class Kart {
       const idx = Math.floor(performance.now() * 0.015) % PRISM_TRAIL_HEXES.length;
       return PRISM_TRAIL_HEXES[idx];
     }
+    if (this.loadout?.kart?.skin === 'crimson_visor') {
+      const idx = Math.floor(performance.now() * 0.016) % CRIMSON_TRAIL_HEXES.length;
+      return CRIMSON_TRAIL_HEXES[idx];
+    }
     const trail = getTrailById(this.loadout?.kart?.trail);
     if (trail.isRainbow) {
       const idx = Math.floor(performance.now() * 0.012) % RAINBOW_HEXES.length;
@@ -1086,28 +1246,44 @@ export class Kart {
 
   _applyTeamOrCustomColors(overrideHex = null) {
     const isPrism = this.loadout.kart.skin === 'prism_nova' && !overrideHex;
+    const isCrimson = this.loadout.kart.skin === 'crimson_visor' && !overrideHex;
     const customPrimary = overrideHex || getColorById(this.loadout.kart.primaryColor).hex;
     const customSuit = overrideHex || getColorById(this.loadout.character.suitColor).hex;
-    const accentHex = isPrism ? '#74f0ff' : getAccentById(this.loadout.kart.accentColor).hex;
+    const accentHex = isPrism ? '#74f0ff' : isCrimson ? '#5a0e1d' : getAccentById(this.loadout.kart.accentColor).hex;
     const skinHex = getSkinById(this.loadout.character.skinColor).hex;
 
-    const activePrimary = this.team === 'red' ? '#ff3855' : this.team === 'blue' ? '#2488ff' : (isPrism ? '#ffffff' : customPrimary);
+    const activePrimary =
+      this.team === 'red'
+        ? '#ff3855'
+        : this.team === 'blue'
+          ? '#2488ff'
+          : isPrism || isCrimson
+            ? '#ffffff'
+            : customPrimary;
     const activeSuit = this.team === 'red' ? '#ff3855' : this.team === 'blue' ? '#2488ff' : customSuit;
 
-    this.colorHex = isPrism && !this.team ? '#74f0ff' : activePrimary;
-    const nextMap = isPrism ? getPrismNovaTexture() : null;
+    this.colorHex = isPrism && !this.team ? '#74f0ff' : isCrimson && !this.team ? '#ff5a36' : activePrimary;
+    const nextMap = isPrism ? getPrismNovaTexture() : isCrimson ? getCrimsonVisorBodyTexture() : null;
     if (this.primaryMat.map !== nextMap) {
       this.primaryMat.map = nextMap;
       this.primaryMat.needsUpdate = true;
     }
-    this.primaryMat.roughness = isPrism ? 0.14 : 0.22;
-    this.primaryMat.metalness = isPrism ? 0.38 : 0.14;
-    this.primaryMat.color.set(isPrism && this.team === 'red' ? '#ffd4dc' : isPrism && this.team === 'blue' ? '#cce8ff' : activePrimary);
+    this.primaryMat.roughness = isPrism ? 0.14 : isCrimson ? 0.42 : 0.22;
+    this.primaryMat.metalness = isPrism ? 0.38 : isCrimson ? 0.28 : 0.14;
+    this.primaryMat.color.set(
+      isPrism && this.team === 'red'
+        ? '#ffd4dc'
+        : isPrism && this.team === 'blue'
+          ? '#cce8ff'
+          : isCrimson && this.team === 'blue'
+            ? '#9bb8ff'
+            : activePrimary
+    );
 
     this.suitMat.color.set(activeSuit);
     this.accentMat.color.set(accentHex);
-    this.accentMat.emissive.setHex(isPrism ? 0x165e73 : 0x000000);
-    this.accentMat.emissiveIntensity = isPrism ? 0.45 : 0;
+    this.accentMat.emissive.setHex(isPrism ? 0x165e73 : isCrimson ? 0x3b1208 : 0x000000);
+    this.accentMat.emissiveIntensity = isPrism ? 0.45 : isCrimson ? 0.35 : 0;
     this.skinMat.color.set(skinHex);
   }
 
@@ -1121,6 +1297,7 @@ export class Kart {
     const k = this.loadout.kart;
     const c = this.loadout.character;
     const isPrism = k.skin === 'prism_nova';
+    const isCrimson = k.skin === 'crimson_visor';
 
     if (this.builtChassis !== k.chassis) {
       disposeGroupContents(this.chassisGroup);
@@ -1134,7 +1311,7 @@ export class Kart {
       this.builtSpoiler = k.spoiler;
     }
 
-    const effWheel = isPrism ? 'prism' : k.wheels;
+    const effWheel = isPrism ? 'prism' : isCrimson ? 'crimson' : k.wheels;
     const wheelKey = effWheel === 'neon' ? `${effWheel}:${k.accentColor}` : effWheel;
     if (this.builtWheels !== wheelKey) {
       disposeGroupContents(this.wheelsGroup);
@@ -1142,10 +1319,11 @@ export class Kart {
       this.builtWheels = wheelKey;
     }
 
-    const skinKey = isPrism ? `prism_nova:${k.spoiler}` : 'none';
+    const skinKey = isPrism ? `prism_nova:${k.spoiler}` : isCrimson ? `crimson_visor:${k.spoiler}` : 'none';
     if (this.builtSkin !== skinKey) {
       disposeGroupContents(this.skinDetailGroup);
       if (isPrism) buildPrismNovaDetailsInto(this.skinDetailGroup, k.spoiler);
+      else if (isCrimson) buildCrimsonVisorDetailsInto(this.skinDetailGroup, k.spoiler);
       this.builtSkin = skinKey;
     }
 

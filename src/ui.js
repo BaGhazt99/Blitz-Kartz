@@ -385,13 +385,13 @@ export class UIController {
     const activeId = cfg.kart.skin || 'none';
     for (const skin of KART_SKINS) {
       const unlocked = isItemUnlocked(cfg, 'kartSkin', skin.id);
-      const isLeg = skin.id === 'prism_nova';
+      const isLeg = Boolean(skin.tier);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.val = skin.id;
       btn.dataset.cat = 'kartSkin';
       btn.className =
-        'skin-card' +
+        `skin-card skin-${skin.id}` +
         (isLeg ? ' legendary' : '') +
         (skin.id === activeId ? ' active' : '') +
         (unlocked ? '' : ' locked');
@@ -601,7 +601,7 @@ export class UIController {
     // KART TAB controls (Special Edition Skin + Chassis + Paints + Wheels + Spoiler + Trail)
     this._buildKartSkinGrid((id) => {
       cfg.kart.skin = id;
-      this.callbacks.onConfigChange?.(cfg, id === 'prism_nova' ? 'trail' : 'kart');
+      this.callbacks.onConfigChange?.(cfg, id !== 'none' ? 'trail' : 'kart');
     });
     this._buildChipGrid(this.chassisGrid, 'chassis', KART_CHASSIS, () => cfg.kart.chassis, (id) => {
       cfg.kart.chassis = id;

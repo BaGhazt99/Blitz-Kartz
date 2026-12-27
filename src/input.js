@@ -1,5 +1,19 @@
 // Unified multi-touch virtual thumbstick + arcade action buttons + desktop keyboard input.
 
+function isSpaceKeyEvent(e) {
+  return e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar';
+}
+
+function isEditableTextElement(el) {
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  const tag = el.tagName;
+  if (tag === 'TEXTAREA') return true;
+  if (tag !== 'INPUT') return false;
+  const type = (el.type || 'text').toLowerCase();
+  return !['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file'].includes(type);
+}
+
 export class InputManager {
   constructor(callbacks = {}) {
     this.callbacks = callbacks;
@@ -21,6 +35,11 @@ export class InputManager {
     this.touchFire = false;
     this.touchDrift = false;
     this.touchBoost = false;
+
+    // Edge-queued tap buffers so fast taps between animation frames are never dropped
+    this.fireTapQueued = false;
+    this.driftTapQueued = false;
+    this.boostTapQueued = false;
 
     this.prevDrift = false;
     this.prevFire = false;
@@ -45,6 +64,20 @@ export class InputManager {
     this.updateTouchVisibility();
   }
 
+  clearInputs() {
+    this.keys.clear();
+    this.touchFire = false;
+    this.touchDrift = false;
+    this.touchBoost = false;
+    this.fireTapQueued = false;
+    this.driftTapQueued = false;
+    this.boostTapQueued = false;
+    this.prevFire = false;
+    this.prevDrift = false;
+    this.prevBoost = false;
+    this._resetJoystick();
+  }
+
   updateTouchVisibility(isPlaying = false) {
     if (!this.touchLayer) return;
     const show = isPlaying && (this.isTouchDevice || this.forceTouchUI);
@@ -63,40 +96,76 @@ export class InputManager {
 
   _bindKeyboard() {
     window.addEventListener('keydown', (e) => {
-      // Allow typing normally in nickname input
-      if (document.activeElement && document.activeElement.tagName === 'INPUT') {
+      const inMatch = Boolean(this.callbacks.isGameplayActive?.());
+      const isSpace = isSpaceKeyEvent(e);
+      const keyCode = isSpace ? 'Space' : e.code;
+
+      if (inMatch) {
+        // Never allow any focused UI button or hidden input to swallow gameplay controls
+        if (document.activeElement && document.activeElement !== document.body) {
+          document.activeElement.blur?.();
+        }
+      } else if (isEditableTextElement(document.activeElement)) {
+        // Outside active matches, allow normal typing in Nickname / Room Code / Passcode inputs
         return;
       }
 
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) {
+      if (
+        isSpace ||
+        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(keyCode)
+      ) {
+        if (inMatch || keyCode === 'Tab' || isSpace) {
+          // Only prevent Space outside matches if not on a clickable menu button
+          if (inMatch || keyCode !== 'Space' || document.activeElement?.tagName !== 'BUTTON') {
+            e.preventDefault();
+          }
+        }
+      }
+
+      const wasDown = this.keys.has(keyCode);
+      this.keys.add(keyCode);
+      this.callbacks.onFirstInteraction?.();
+
+      // Queue quick taps so brief presses between RAF ticks always fire/hop/boost reliably
+      if (!wasDown) {
+        if (keyCode === 'Space' || keyCode === 'KeyE' || keyCode === 'KeyJ') {
+          this.fireTapQueued = true;
+        } else if (keyCode === 'ShiftLeft' || keyCode === 'ShiftRight') {
+          this.driftTapQueued = true;
+        } else if (keyCode === 'KeyF' || keyCode === 'KeyK' || keyCode === 'KeyX') {
+          this.boostTapQueued = true;
+        }
+      }
+
+      if (keyCode === 'Escape' || keyCode === 'KeyP') {
+        this.callbacks.onPauseToggle?.();
+      } else if (keyCode === 'KeyM') {
+        this.callbacks.onMuteToggle?.();
+      } else if (keyCode === 'Tab') {
+        this.callbacks.onScoreboardHold?.(true);
+      }
+    }, true);
+
+    window.addEventListener('keyup', (e) => {
+      const inMatch = Boolean(this.callbacks.isGameplayActive?.());
+      const isSpace = isSpaceKeyEvent(e);
+      const keyCode = isSpace ? 'Space' : e.code;
+
+      if (inMatch && isSpace) {
         e.preventDefault();
       }
 
-      this.keys.add(e.code);
-      this.callbacks.onFirstInteraction?.();
-
-      if (e.code === 'Escape' || e.code === 'KeyP') {
-        this.callbacks.onPauseToggle?.();
-      } else if (e.code === 'KeyM') {
-        this.callbacks.onMuteToggle?.();
-      } else if (e.code === 'Tab') {
-        this.callbacks.onScoreboardHold?.(true);
+      this.keys.delete(keyCode);
+      if (e.code && e.code !== keyCode) {
+        this.keys.delete(e.code);
       }
-    });
-
-    window.addEventListener('keyup', (e) => {
-      this.keys.delete(e.code);
-      if (e.code === 'Tab') {
+      if (keyCode === 'Tab') {
         this.callbacks.onScoreboardHold?.(false);
       }
-    });
+    }, true);
 
     window.addEventListener('blur', () => {
-      this.keys.clear();
-      this.touchFire = false;
-      this.touchDrift = false;
-      this.touchBoost = false;
-      this._resetJoystick();
+      this.clearInputs();
       this.callbacks.onScoreboardHold?.(false);
     });
   }
@@ -150,15 +219,17 @@ export class InputManager {
       this.joyZone.addEventListener('lostpointercapture', endJoy);
     }
 
-    const wireBtn = (btn, setter) => {
+    const wireBtn = (btn, setter, onTap) => {
       if (!btn) return;
       let pid = null;
       btn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        btn.blur?.();
         this.callbacks.onFirstInteraction?.();
         btn.setPointerCapture?.(e.pointerId);
         pid = e.pointerId;
         setter(true);
+        onTap?.();
         btn.classList.add('pressed');
       });
       const release = (e) => {
@@ -172,9 +243,9 @@ export class InputManager {
       btn.addEventListener('lostpointercapture', release);
     };
 
-    wireBtn(this.btnFire, (v) => { this.touchFire = v; });
-    wireBtn(this.btnDrift, (v) => { this.touchDrift = v; });
-    wireBtn(this.btnBoost, (v) => { this.touchBoost = v; });
+    wireBtn(this.btnFire, (v) => { this.touchFire = v; }, () => { this.fireTapQueued = true; });
+    wireBtn(this.btnDrift, (v) => { this.touchDrift = v; }, () => { this.driftTapQueued = true; });
+    wireBtn(this.btnBoost, (v) => { this.touchBoost = v; }, () => { this.boostTapQueued = true; });
   }
 
   _updateJoyFromEvent(e) {
@@ -220,28 +291,34 @@ export class InputManager {
       if (Math.abs(this.joySteer) > Math.abs(steer)) steer = this.joySteer;
     }
 
-    const drift =
+    const driftHeld =
       this.touchDrift ||
       this.keys.has('ShiftLeft') ||
       this.keys.has('ShiftRight');
-    const driftJustPressed = drift && !this.prevDrift;
-    this.prevDrift = drift;
+    const drift = driftHeld || this.driftTapQueued;
+    const driftJustPressed = (driftHeld && !this.prevDrift) || this.driftTapQueued;
+    this.prevDrift = driftHeld;
+    this.driftTapQueued = false;
 
-    const fire =
+    const fireHeld =
       this.touchFire ||
       this.keys.has('Space') ||
       this.keys.has('KeyE') ||
       this.keys.has('KeyJ');
-    const fireJustPressed = fire && !this.prevFire;
-    this.prevFire = fire;
+    const fire = fireHeld || this.fireTapQueued;
+    const fireJustPressed = (fireHeld && !this.prevFire) || this.fireTapQueued;
+    this.prevFire = fireHeld;
+    this.fireTapQueued = false;
 
-    const boost =
+    const boostHeld =
       this.touchBoost ||
       this.keys.has('KeyF') ||
       this.keys.has('KeyK') ||
       this.keys.has('KeyX');
-    const boostJustPressed = boost && !this.prevBoost;
-    this.prevBoost = boost;
+    const boost = boostHeld || this.boostTapQueued;
+    const boostJustPressed = (boostHeld && !this.prevBoost) || this.boostTapQueued;
+    this.prevBoost = boostHeld;
+    this.boostTapQueued = false;
 
     return { throttle, steer, drift, driftJustPressed, fire, fireJustPressed, boost, boostJustPressed };
   }

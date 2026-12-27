@@ -198,6 +198,10 @@ export class UIController {
     this.settingsModal = document.getElementById('settings-modal');
     this.inputSfxVol = document.getElementById('input-sfx-vol');
     this.sfxVolVal = document.getElementById('sfx-vol-val');
+    this.inputMusicVol = document.getElementById('input-music-vol');
+    this.musicVolVal = document.getElementById('music-vol-val');
+    this.btnMusicToggle = document.getElementById('btn-music-toggle');
+    this.lastNonZeroMusicVol = 0.75;
     this.graphicsQualityGroup = document.getElementById('graphics-quality-group');
     this.touchSizeGroup = document.getElementById('touch-size-group');
     this.btnOpenDevQuick = document.getElementById('btn-open-dev-quick');
@@ -337,12 +341,14 @@ export class UIController {
   }
 
   _renderChipInner(category, item, unlocked, extraClass = '') {
-    const isWide = extraClass.includes('chip-wide');
+    const isWide = extraClass.includes('chip-wide') || Boolean(item.tier);
     const previewHtml = getPreviewVisualHtml(category, item);
-    const lockBadge = unlocked ? '' : `<span class="lock-price-tag">${LOCK_SVG}<span>${item.price}</span></span>`;
+    const tierBadge = item.tier ? `<span class="legendary-tag">${item.tier}</span>` : '';
+    const lockBadge = unlocked ? '' : `<span class="lock-price-tag">${LOCK_SVG}<span>${item.price.toLocaleString()}</span></span>`;
     const labelText = item.shortLabel || item.label;
     if (isWide) {
-      return `<span class="chip-icon">${previewHtml}</span><span class="chip-meta"><span class="chip-label">${labelText}</span>${lockBadge}</span>`;
+      const badges = `${tierBadge}${lockBadge}`;
+      return `<span class="chip-icon">${previewHtml}</span><span class="chip-meta"><span class="chip-label">${labelText}</span>${badges ? `<span class="chip-badges">${badges}</span>` : ''}</span>`;
     }
     return `<span class="chip-icon">${previewHtml}</span><span class="chip-label">${labelText}</span>${lockBadge}`;
   }
@@ -354,12 +360,18 @@ export class UIController {
     const activeId = getSelectedId();
     for (const item of items) {
       const unlocked = isItemUnlocked(cfg, category, item.id);
+      const isLeg = Boolean(item.tier);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.val = item.id;
       btn.dataset.cat = category;
-      btn.className = `chip-btn${extraClass ? ' ' + extraClass : ''}${item.id === activeId ? ' active' : ''}${unlocked ? '' : ' locked'}`;
-      btn.title = unlocked ? item.label : `${item.label} — ${item.price} Coins (Locked)`;
+      btn.className =
+        `chip-btn chip-${item.id}` +
+        `${extraClass ? ' ' + extraClass : ''}` +
+        `${isLeg ? ' legendary chip-wide' : ''}` +
+        `${item.id === activeId ? ' active' : ''}` +
+        `${unlocked ? '' : ' locked'}`;
+      btn.title = unlocked ? item.label : `${item.label} — ${item.price.toLocaleString()} Coins (Locked)`;
       btn.innerHTML = this._renderChipInner(category, item, unlocked, extraClass);
       btn.addEventListener('click', () => {
         if (!isItemUnlocked(this.state.playerConfig, category, item.id)) {
@@ -421,7 +433,11 @@ export class UIController {
     const canAfford = coins >= price;
     this.pendingPurchase = { category, item, price, onEquipAfterBuy };
 
-    if (this.buyModalTitle) this.buyModalTitle.textContent = item.tier ? 'UNLOCK SPECIAL SKIN' : 'UNLOCK ITEM';
+    if (this.buyModalTitle) {
+      this.buyModalTitle.textContent = item.tier
+        ? (category === 'charStyle' ? 'UNLOCK LEGENDARY CHARACTER' : 'UNLOCK SPECIAL SKIN')
+        : 'UNLOCK ITEM';
+    }
     if (this.buyModalTier) {
       this.buyModalTier.textContent = item.tier ? `${item.tier} EDITION` : '';
       this.buyModalTier.classList.toggle('hidden', !item.tier);
@@ -511,7 +527,7 @@ export class UIController {
         el.classList.toggle('active', id === selectedVal);
         el.classList.toggle('locked', !unlocked);
         if (item) {
-          el.title = unlocked ? item.label : `${item.label} — ${item.price} Coins (Locked)`;
+          el.title = unlocked ? item.label : `${item.label} — ${item.price.toLocaleString()} Coins (Locked)`;
           el.innerHTML = this._renderChipInner(category, item, unlocked, extraClass);
         }
       }
@@ -801,13 +817,25 @@ export class UIController {
     document.getElementById('btn-lobby-leave')?.addEventListener('click', () => this.callbacks.onLobbyLeave?.());
 
     document.querySelectorAll('[data-action="mute"]').forEach((btn) => {
-      btn.addEventListener('click', () => this.callbacks.onMuteToggle?.());
+      btn.addEventListener('click', () => {
+        btn.blur?.();
+        this.callbacks.onMuteToggle?.();
+      });
     });
     document.querySelectorAll('[data-action="fullscreen"]').forEach((btn) => {
-      btn.addEventListener('click', () => this.callbacks.onFullscreenToggle?.());
+      btn.addEventListener('click', () => {
+        btn.blur?.();
+        this.callbacks.onFullscreenToggle?.();
+      });
     });
-    document.getElementById('btn-pause')?.addEventListener('click', () => this.callbacks.onPauseToggle?.());
-    document.getElementById('btn-resume')?.addEventListener('click', () => this.callbacks.onResume?.());
+    document.getElementById('btn-pause')?.addEventListener('click', (e) => {
+      e.currentTarget?.blur?.();
+      this.callbacks.onPauseToggle?.();
+    });
+    document.getElementById('btn-resume')?.addEventListener('click', (e) => {
+      e.currentTarget?.blur?.();
+      this.callbacks.onResume?.();
+    });
     document.getElementById('btn-menu-return')?.addEventListener('click', () => this.callbacks.onReturnToMenu?.());
     document.getElementById('btn-play-again')?.addEventListener('click', () => this.callbacks.onPlayAgain?.());
     document.getElementById('btn-podium-garage')?.addEventListener('click', () => this.callbacks.onReturnToMenu?.());
@@ -842,6 +870,26 @@ export class UIController {
       if (this.sfxVolVal) this.sfxVolVal.textContent = `${pct}%`;
       this.state.playerConfig.settings.sfxVolume = pct / 100;
       this.callbacks.onSettingsChange?.(this.state.playerConfig.settings);
+    });
+    this.inputMusicVol?.addEventListener('input', () => {
+      const pct = Math.max(0, Math.min(100, Number(this.inputMusicVol.value) || 0));
+      const v = pct / 100;
+      if (v > 0.01) this.lastNonZeroMusicVol = v;
+      this.state.playerConfig.settings.musicVolume = v;
+      this.syncSettingsUI();
+      this.callbacks.onSettingsChange?.(this.state.playerConfig.settings);
+    });
+    this.btnMusicToggle?.addEventListener('click', () => {
+      const cur = Number(this.state.playerConfig.settings?.musicVolume ?? 0.75);
+      if (cur > 0.01) {
+        this.lastNonZeroMusicVol = cur;
+        this.state.playerConfig.settings.musicVolume = 0;
+      } else {
+        this.state.playerConfig.settings.musicVolume = this.lastNonZeroMusicVol > 0.05 ? this.lastNonZeroMusicVol : 0.75;
+      }
+      this.syncSettingsUI();
+      this.callbacks.onSettingsChange?.(this.state.playerConfig.settings);
+      this.callbacks.onUiTabClick?.();
     });
     this.graphicsQualityGroup?.querySelectorAll('button').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -936,10 +984,22 @@ export class UIController {
   }
 
   syncSettingsUI() {
-    const s = this.state.playerConfig.settings || { sfxVolume: 1, graphicsQuality: 'high', touchSize: 'normal' };
+    const s = this.state.playerConfig.settings || { sfxVolume: 1, musicVolume: 0.75, graphicsQuality: 'high', touchSize: 'normal' };
     const pct = Math.round((s.sfxVolume ?? 1) * 100);
     if (this.inputSfxVol) this.inputSfxVol.value = String(pct);
     if (this.sfxVolVal) this.sfxVolVal.textContent = `${pct}%`;
+    const mVol = Number.isFinite(Number(s.musicVolume)) ? Math.max(0, Math.min(1, Number(s.musicVolume))) : 0.75;
+    if (mVol > 0.01) this.lastNonZeroMusicVol = mVol;
+    const mPct = Math.round(mVol * 100);
+    if (this.inputMusicVol) this.inputMusicVol.value = String(mPct);
+    if (this.musicVolVal) this.musicVolVal.textContent = `${mPct}%`;
+    if (this.btnMusicToggle) {
+      const on = mPct > 0;
+      this.btnMusicToggle.textContent = on ? 'ON' : 'OFF';
+      this.btnMusicToggle.classList.toggle('on', on);
+      this.btnMusicToggle.classList.toggle('off', !on);
+      this.btnMusicToggle.setAttribute('aria-pressed', String(on));
+    }
     this.graphicsQualityGroup?.querySelectorAll('button').forEach((b) => {
       b.classList.toggle('active', b.dataset.quality === (s.graphicsQuality || 'high'));
     });

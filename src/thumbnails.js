@@ -16,6 +16,7 @@ import {
   HEAD_RADIUS,
   buildChassisInto,
   buildCrimsonVisorDetailsInto,
+  buildAndroidBodyInto,
   buildMintBreezeDetailsInto,
   buildPrismNovaDetailsInto,
   buildSpoilerInto,
@@ -28,6 +29,7 @@ import {
   getCrimsonVisorBodyTexture,
   getMintBreezeBodyTexture,
   getPrismNovaTexture,
+  updateCrimsonVisorOledClock,
 } from './materials.js';
 
 const THUMB_SIZE = 112;
@@ -191,6 +193,26 @@ function snapStage(camPos, targetPos, fov = 40) {
 }
 
 function renderCharacterStyleThumb(styleId) {
+  if (styleId === 'android') {
+    const androidGrp = new THREE.Group();
+    const headHolder = new THREE.Group();
+    headHolder.position.set(0, 0.2, 0);
+    const face = createFaceMesh('android', null, null, null);
+    headHolder.add(face);
+    androidGrp.add(headHolder);
+
+    // Flush-width cylindrical green torso (ANDROID_RADIUS === head radius) + thin 0.035u dark neck gap + pill arms
+    const bodyHolder = new THREE.Group();
+    bodyHolder.position.set(0, -0.78, -0.02);
+    buildAndroidBodyInto(bodyHolder, null);
+    androidGrp.add(bodyHolder);
+
+    stageGroup.add(androidGrp);
+    const url = snapStage([0.58, 0.28, 1.92], [0, 0.04, 0], 40);
+    disposeGroupContents(stageGroup);
+    return url;
+  }
+
   const presets = {
     classic: { skin: 0xffd7b5, accent: 0xf8fafc, suit: 0xff3855, cam: [0.46, 0.16, 1.36], target: [0, -0.01, 0], fov: 40 },
     visor: { skin: 0xffd7b5, accent: 0xffd426, suit: 0x2488ff, cam: [0.5, 0.15, 1.36], target: [0, -0.01, 0], fov: 40 },
@@ -313,10 +335,11 @@ function renderKartSkinThumb(skinId) {
 
   const kartGrp = new THREE.Group();
   buildChassisInto(kartGrp, 'classic', mats);
-  buildSpoilerInto(kartGrp, isPrism ? 'gt' : isCrimson ? 'none' : 'classic', mats);
+  buildSpoilerInto(kartGrp, isPrism || isCrimson ? 'none' : 'classic', mats);
   if (isPrism) {
-    buildPrismNovaDetailsInto(kartGrp, 'gt');
+    buildPrismNovaDetailsInto(kartGrp, 'none');
   } else if (isCrimson) {
+    updateCrimsonVisorOledClock(true);
     buildCrimsonVisorDetailsInto(kartGrp, 'none');
   } else if (isMint) {
     buildMintBreezeDetailsInto(kartGrp, 'classic');
@@ -327,13 +350,13 @@ function renderKartSkinThumb(skinId) {
   stageGroup.add(kartGrp);
 
   // Frame each flagship skin to showcase its signature details:
-  // - Prism Nova: side-front 3/4 showing pearl prism facets, warm silver/peach rims & prism crest
+  // - Prism Nova: rear-side 3/4 showing clean pearl-white squircle right-pointing 3-lens camera module & silver rims
   // - Crimson Visor: rear-side 3/4 showing satin burgundy finish, glowing OLED rear visor, dual optics & amber rims
-  // - Mint Breeze: rear-side 3/4 showing glossy pastel-mint glass, 3-lens black camera pill + flash & glowing mint rims
+  // - Mint Breeze: rear-side 3/4 showing glossy pastel-mint finish, centered symmetrical 3-lens pill & mint rims
   const url = isPrism
-    ? snapStage([4.05, 2.55, 2.88], [0, 0.88, -0.02], 39)
+    ? snapStage([3.12, 2.74, -3.32], [0, 1.08, -0.38], 39)
     : isCrimson
-      ? snapStage([3.35, 2.42, -3.55], [0, 0.96, -0.25], 39)
+      ? snapStage([2.65, 2.34, -3.68], [0, 1.06, -0.34], 38)
       : isMint
         ? snapStage([3.42, 2.38, -3.52], [0, 0.94, -0.22], 39)
         : snapStage([3.52, 2.12, 3.48], [0, 0.78, 0.04], 39);

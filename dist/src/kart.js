@@ -27,6 +27,7 @@ import {
 // All toppers are attached directly as children of the driver's head sphere (center 0,0,0, radius R = 0.45)
 // so every topper sits flush against the head curvature in both Garage preview and live gameplay.
 export const HEAD_RADIUS = 0.45;
+export const ANDROID_RADIUS = 0.44;
 const RAINBOW_HEXES = [0xff3855, 0xff9500, 0xffe033, 0x36d956, 0x00e5ff, 0x964bff, 0xff38b8];
 const PRISM_TRAIL_HEXES = [0xf8f6f2, 0xffd5c8, 0xffb8a8, 0xf29a9a];
 const CRIMSON_TRAIL_HEXES = [0xff243b, 0xff5a14, 0xff9f1c, 0xffd04d];
@@ -47,6 +48,56 @@ function addLimbSegment(parent, ax, ay, az, bx, by, bz, radius, mat, castShadow 
   return mesh;
 }
 
+// Clean satin-matte green "Android" mascot body: smooth cylindrical torso with softly rounded
+// bottom & top bevel, small recessed dark neck gap, and simple rounded pill-shaped green arms
+// reaching forward to grip the steering wheel (zero ear rings, chest stripes, belts, or seams).
+export function buildAndroidBodyInto(parent, androidMatOverride = null) {
+  const useSharedAndroidMat = Boolean(androidMatOverride);
+  const androidGreenMat = androidMatOverride || new THREE.MeshStandardMaterial({
+    color: 0x3ddc84,
+    roughness: 0.44,
+    metalness: 0.04,
+    emissive: 0x0b2a18,
+    emissiveIntensity: 0.12,
+  });
+  const neckGapMat = new THREE.MeshStandardMaterial({
+    color: 0x141b1e,
+    roughness: 0.9,
+    metalness: 0.02,
+  });
+
+  // Smooth cylindrical green torso matching ANDROID_RADIUS (100% flush vertically with dome head!)
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(ANDROID_RADIUS, ANDROID_RADIUS, 0.62, 28), androidGreenMat);
+  core.userData.sharedMat = useSharedAndroidMat;
+  core.position.set(0, 0.445, 0);
+  core.castShadow = true;
+  parent.add(core);
+
+  // Softly rounded lower base flush with cylinder equator
+  const lowerCap = new THREE.Mesh(
+    new THREE.SphereGeometry(ANDROID_RADIUS, 24, 10, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
+    androidGreenMat
+  );
+  lowerCap.userData.sharedMat = useSharedAndroidMat;
+  lowerCap.scale.set(1.0, 0.26, 1.0);
+  lowerCap.position.set(0, 0.135, 0);
+  parent.add(lowerCap);
+
+  // Thin recessed dark neck shadow core spanning the 0.035u horizontal gap (0.755..0.790) under the dome head
+  const neckCore = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.09, 20), neckGapMat);
+  neckCore.position.set(0, 0.772, 0.01);
+  parent.add(neckCore);
+
+  // Rounded pill-shaped green arms seated cleanly outside the wider ANDROID_RADIUS torso (zero clipping)
+  for (const side of [-1, 1]) {
+    const upperSeg = addLimbSegment(parent, side * 0.565, 0.58, 0.02, side * 0.525, 0.36, 0.29, 0.098, androidGreenMat);
+    if (upperSeg) upperSeg.userData.sharedMat = useSharedAndroidMat;
+
+    const foreSeg = addLimbSegment(parent, side * 0.525, 0.36, 0.29, side * 0.24, 0.34, 0.575, 0.09, androidGreenMat);
+    if (foreSeg) foreSeg.userData.sharedMat = useSharedAndroidMat;
+  }
+}
+
 function createRoundedRectShape(w, h, r) {
   const s = new THREE.Shape();
   const hw = w * 0.5;
@@ -64,88 +115,202 @@ function createRoundedRectShape(w, h, r) {
 }
 
 // Signature 3D flagship details for Legendary "Prism Nova" skin:
-// Rounded-square brushed champagne-silver triple-lens module with clean warm pearl-white glow + geometric prism crests.
+// Pearl-white / warm-silver squircle triple-lens module (right-pointing triangle: 2 left, 1 right),
+// sculpted raised metallic-white/pearl "rising lines" ribbon bridge & recessed diagonal seam,
+// small glossy top-right red dot (#e62222), NO flashlight dot, & geometric prism side/rear emblems.
 export function buildPrismNovaDetailsInto(grp, spoilerId) {
-  const silverMat = new THREE.MeshStandardMaterial({
-    color: 0xe2dfd9,
-    roughness: 0.16,
-    metalness: 0.78,
+  const polishedSilverMat = new THREE.MeshStandardMaterial({
+    color: 0xe8e4de,
+    roughness: 0.14,
+    metalness: 0.85,
   });
-  const islandMat = new THREE.MeshStandardMaterial({
-    color: 0x161418,
-    roughness: 0.12,
+  const pearlSquircleMat = new THREE.MeshStandardMaterial({
+    color: 0xebe7e0,
+    roughness: 0.24,
+    metalness: 0.16,
+    emissive: 0x383530,
+    emissiveIntensity: 0.28,
+  });
+  const raisedRidgeMat = new THREE.MeshStandardMaterial({
+    color: 0xfbf9f6,
+    roughness: 0.14,
+    metalness: 0.36,
+    emissive: 0x5c5852,
+    emissiveIntensity: 0.38,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const seamGrooveMat = new THREE.MeshStandardMaterial({
+    color: 0x6b6762,
+    roughness: 0.38,
     metalness: 0.5,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
-  const glowPearlMat = new THREE.MeshBasicMaterial({ color: 0xf7f4ef });
-  const optRingMat = new THREE.MeshBasicMaterial({ color: 0xebe4dc });
+  const redDotMat = new THREE.MeshStandardMaterial({
+    color: 0xe62222,
+    roughness: 0.12,
+    metalness: 0.15,
+    emissive: 0x5c0808,
+    emissiveIntensity: 0.35,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const lensBarrelMat = new THREE.MeshStandardMaterial({
+    color: 0xd9d4cc,
+    roughness: 0.16,
+    metalness: 0.82,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
   const lensGlassMat = new THREE.MeshStandardMaterial({
-    color: 0x09080b,
-    roughness: 0.04,
-    metalness: 0.7,
+    color: 0x070709,
+    roughness: 0.03,
+    metalness: 0.72,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
-  const glintMat = new THREE.MeshBasicMaterial({ color: 0xfff7f0 });
-  const flashMat = new THREE.MeshBasicMaterial({ color: 0xfff3d4 });
+  const reflectionMat = new THREE.MeshBasicMaterial({
+    color: 0x171b24,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  const glintMat = new THREE.MeshBasicMaterial({ color: 0xeae5de });
 
-  // Sleek rounded-square triple-lens optical module mounted cleanly on the rear engine deck (+0.04 Y clearance)
+  // Pearl-white / warm-silver squircle camera island lifted cleanly above rear exhausts
   const camModule = new THREE.Group();
-  camModule.position.set(0, 1.5, -1.15);
-  camModule.rotation.x = -0.35;
+  const onWing = spoilerId === 'gt' || spoilerId === 'classic';
+  const mountY = spoilerId === 'gt' ? 1.98 : spoilerId === 'classic' ? 1.86 : 1.82;
+  const mountZ = spoilerId === 'gt' ? -1.87 : spoilerId === 'classic' ? -1.86 : -1.32;
+  camModule.position.set(0, mountY, mountZ);
+  camModule.rotation.y = Math.PI;
+  camModule.rotation.x = onWing ? -0.15 : -0.22;
+  camModule.userData.prismSquircle = true;
+  camModule.userData.lensCount = 3;
+  camModule.userData.hasFlash = false;
+  camModule.userData.hasRedDot = true;
+  camModule.userData.hasRaisedLines = true;
+  camModule.userData.lensNormalOffset = 0.02;
 
-  const bezelShape = createRoundedRectShape(0.92, 0.88, 0.19);
-  const bezelGeo = new THREE.ExtrudeGeometry(bezelShape, { depth: 0.12, bevelEnabled: false });
-  bezelGeo.center();
-  const bezel = new THREE.Mesh(bezelGeo, silverMat);
-  bezel.rotation.x = Math.PI / 2;
-  bezel.castShadow = true;
-  camModule.add(bezel);
+  // Thin polished silver outer border housing
+  const borderShape = createRoundedRectShape(0.96, 0.96, 0.24);
+  const borderGeo = new THREE.ExtrudeGeometry(borderShape, { depth: 0.1, bevelEnabled: false });
+  borderGeo.center();
+  const borderMesh = new THREE.Mesh(borderGeo, polishedSilverMat);
+  borderMesh.castShadow = true;
+  camModule.add(borderMesh);
 
-  // Clean warm pearl-white / soft silver accent halo rim cleanly separated above bezel (zero z-fighting)
-  const haloShape = createRoundedRectShape(0.98, 0.94, 0.21);
-  const haloGeo = new THREE.ExtrudeGeometry(haloShape, { depth: 0.04, bevelEnabled: false });
-  haloGeo.center();
-  const halo = new THREE.Mesh(haloGeo, glowPearlMat);
-  halo.rotation.x = Math.PI / 2;
-  halo.position.y = 0.068;
-  camModule.add(halo);
+  // Smooth pearl-white / warm-silver squircle base (front face at z = +0.062)
+  const baseShape = createRoundedRectShape(0.88, 0.88, 0.21);
+  const baseGeo = new THREE.ExtrudeGeometry(baseShape, { depth: 0.04, bevelEnabled: false });
+  baseGeo.center();
+  const squircleBase = new THREE.Mesh(baseGeo, pearlSquircleMat);
+  squircleBase.position.z = 0.042;
+  camModule.add(squircleBase);
 
-  // Glossy obsidian glass camera island cleanly separated above halo
-  const innerShape = createRoundedRectShape(0.78, 0.74, 0.15);
-  const innerGeo = new THREE.ExtrudeGeometry(innerShape, { depth: 0.048, bevelEnabled: false });
-  innerGeo.center();
-  const island = new THREE.Mesh(innerGeo, islandMat);
-  island.rotation.x = Math.PI / 2;
-  island.position.y = 0.098;
-  camModule.add(island);
+  // Sculpted "rising lines" metallic-white/pearl ribbon ridge wrapping the 3 lenses
+  const tlRcLen = Math.hypot(0.41, -0.205);
+  const tlRcAng = Math.atan2(-0.205, 0.41);
+  const blRcAng = Math.atan2(0.205, 0.41);
 
-  // 3 glossy black circular flagship lenses arranged in a signature triangle
+  // Lower stepped silver contour connecting bottom-left toward right-center lens
+  const lowerStepShape = createRoundedRectShape(tlRcLen + 0.28, 0.25, 0.125);
+  const lowerStepGeo = new THREE.ExtrudeGeometry(lowerStepShape, {
+    depth: 0.01,
+    bevelEnabled: true,
+    bevelThickness: 0.003,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+  });
+  lowerStepGeo.center();
+  const lowerStep = new THREE.Mesh(lowerStepGeo, polishedSilverMat);
+  lowerStep.position.set(0.0, -0.1025, 0.067);
+  lowerStep.rotation.z = blRcAng;
+  camModule.add(lowerStep);
+
+  // Crisp recessed diagonal seam slicing cleanly between the TL->RC upper bridge and BL contour
+  const seamBar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.018, 0.006), seamGrooveMat);
+  seamBar.position.set(-0.078, -0.042, 0.066);
+  seamBar.rotation.z = tlRcAng;
+  camModule.add(seamBar);
+
+  // Upper diagonal raised ribbon band connecting top-left lens down-right into right-center lens
+  const upperBandShape = createRoundedRectShape(tlRcLen + 0.328, 0.328, 0.164);
+  const upperBandGeo = new THREE.ExtrudeGeometry(upperBandShape, {
+    depth: 0.016,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.005,
+    bevelSegments: 2,
+  });
+  upperBandGeo.center();
+  const upperBand = new THREE.Mesh(upperBandGeo, raisedRidgeMat);
+  upperBand.position.set(0.0, 0.1025, 0.072);
+  upperBand.rotation.z = tlRcAng;
+  camModule.add(upperBand);
+
+  // Matching curved raised contour wrapping around bottom-left lens and sweeping up toward right-center
+  const lowerCurveShape = createRoundedRectShape(0.22 + 0.324, 0.324, 0.162);
+  const lowerCurveGeo = new THREE.ExtrudeGeometry(lowerCurveShape, {
+    depth: 0.016,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.005,
+    bevelSegments: 2,
+  });
+  lowerCurveGeo.center();
+  const lowerCurve = new THREE.Mesh(lowerCurveGeo, raisedRidgeMat);
+  lowerCurve.position.set(-0.205 + Math.cos(blRcAng) * 0.11, -0.205 + Math.sin(blRcAng) * 0.11, 0.072);
+  lowerCurve.rotation.z = blRcAng;
+  camModule.add(lowerCurve);
+
+  // 3 glossy black circular lenses cleanly proud above the z = 0.080 raised ribbon plateaus (2 left, 1 right)
   const lensOffsets = [
-    [-0.18, -0.15],
-    [0.18, -0.15],
-    [0.0, 0.17],
+    [-0.205, 0.205],  // top-left
+    [-0.205, -0.205], // bottom-left
+    [0.205, 0.0],     // center-right
   ];
-  for (const [lx, lz] of lensOffsets) {
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.155, 0.065, 16), silverMat);
-    barrel.position.set(lx, 0.132, lz);
+  for (const [lx, ly] of lensOffsets) {
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.144, 0.15, 0.036, 24), lensBarrelMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(lx, ly, 0.098);
     camModule.add(barrel);
 
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.072, 16), lensGlassMat);
-    glass.position.set(lx, 0.138, lz);
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.044, 24), lensGlassMat);
+    glass.rotation.x = Math.PI / 2;
+    glass.position.set(lx, ly, 0.102);
     camModule.add(glass);
 
-    const optRing = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.012, 6, 16), optRingMat);
-    optRing.rotation.x = Math.PI / 2;
-    optRing.position.set(lx, 0.178, lz);
-    camModule.add(optRing);
+    const silverRing = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.013, 8, 24), polishedSilverMat);
+    silverRing.position.set(lx, ly, 0.12);
+    camModule.add(silverRing);
 
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), glintMat);
-    glint.position.set(lx + 0.036, 0.182, lz - 0.036);
+    const refl = new THREE.Mesh(new THREE.CircleGeometry(0.078, 18), reflectionMat);
+    refl.position.set(lx, ly, 0.125);
+    camModule.add(refl);
+
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), glintMat);
+    glint.position.set(lx - 0.036, ly + 0.036, 0.128);
     camModule.add(glint);
   }
 
-  // Subtle accent flash dot beside bottom lens
-  const flash = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.045, 10), flashMat);
-  flash.position.set(0.24, 0.128, 0.17);
-  camModule.add(flash);
+  // Small crisp glossy red dot (#e62222) in the top-right corner above the right-center lens (NO flashlight dot)
+  const redDotBase = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.043, 0.02, 18), redDotMat);
+  redDotBase.rotation.x = Math.PI / 2;
+  redDotBase.position.set(0.245, 0.255, 0.072);
+  camModule.add(redDotBase);
+
+  const redDotCap = new THREE.Mesh(new THREE.SphereGeometry(0.039, 12, 8), redDotMat);
+  redDotCap.scale.set(1.0, 1.0, 0.36);
+  redDotCap.position.set(0.245, 0.255, 0.081);
+  camModule.add(redDotCap);
+
   grp.add(camModule);
 
   // Clean original geometric prism emblem plates framed strictly inside mid-wheelbase side pods (zero wheel clipping)
@@ -183,13 +348,15 @@ export function buildPrismNovaDetailsInto(grp, spoilerId) {
 }
 
 // Signature 3D flagship details for Legendary "Crimson Visor" skin:
-// Wide dark rounded-rectangle rear glass visor with raised metallic crimson bezel, two vertically
-// stacked glossy dark optics with subtle blue reflections on the left, glowing molten-amber OLED
-// display on the right, plus below-visor dark pill sensor & warm-white LED flash dot (zero brand text).
+// Edge-to-edge fullscreen rear display framed by a sleek thin burgundy-crimson metallic bezel and
+// razor-thin glossy black inner border (no thick yellow outer frame). Glowing molten-glass "18"
+// wallpaper + live minimal analog clock fills 100% of the rounded-rectangle visor behind two large
+// stacked glossy black camera lenses with dark gunmetal rings (top circular aperture, bottom
+// rounded-square periscope aperture, zero blue/cyan rings, zero brand text).
 export function buildCrimsonVisorDetailsInto(grp, spoilerId) {
   const bezelCrimsonMat = new THREE.MeshStandardMaterial({
     color: 0x7a1426,
-    roughness: 0.24,
+    roughness: 0.22,
     metalness: 0.72,
   });
   const darkTrimMat = new THREE.MeshStandardMaterial({
@@ -197,28 +364,77 @@ export function buildCrimsonVisorDetailsInto(grp, spoilerId) {
     roughness: 0.28,
     metalness: 0.68,
   });
-  const visorGlassMat = new THREE.MeshStandardMaterial({
-    color: 0x080910,
-    roughness: 0.06,
-    metalness: 0.62,
+  const innerBezelMat = new THREE.MeshStandardMaterial({
+    color: 0x090a0d,
+    roughness: 0.08,
+    metalness: 0.45,
   });
-  const lensBarrelMat = new THREE.MeshStandardMaterial({
-    color: 0x26141d,
+  const gunmetalRingMat = new THREE.MeshStandardMaterial({
+    color: 0x1a1c22,
     roughness: 0.22,
-    metalness: 0.76,
+    metalness: 0.84,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const gunmetalLipMat = new THREE.MeshStandardMaterial({
+    color: 0x2c3038,
+    roughness: 0.2,
+    metalness: 0.86,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   const lensGlassMat = new THREE.MeshStandardMaterial({
-    color: 0x050914,
-    roughness: 0.04,
-    metalness: 0.72,
+    color: 0x050609,
+    roughness: 0.03,
+    metalness: 0.74,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
-  const blueCoatMat = new THREE.MeshBasicMaterial({ color: 0x2a69d4 });
-  const blueGlintMat = new THREE.MeshBasicMaterial({ color: 0x8cc2ff });
-  const amberGlowMat = new THREE.MeshBasicMaterial({ color: 0xff7b1c });
+  const opticalDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x0d1016,
+    roughness: 0.08,
+    metalness: 0.65,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  const periscopeFrameMat = new THREE.MeshStandardMaterial({
+    color: 0x1b1e25,
+    roughness: 0.24,
+    metalness: 0.76,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  const periscopeGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x04060a,
+    roughness: 0.03,
+    metalness: 0.78,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+  });
+  const subtleReflectMat = new THREE.MeshBasicMaterial({
+    color: 0x9aa2b0,
+    transparent: true,
+    opacity: 0.38,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+  });
+  const amberSideMat = new THREE.MeshBasicMaterial({ color: 0xff7b1c });
   const flashLedMat = new THREE.MeshBasicMaterial({ color: 0xfff3d1 });
-  const oledMat = new THREE.MeshBasicMaterial({ map: getCrimsonVisorOledTexture() });
+  const oledMat = new THREE.MeshBasicMaterial({
+    map: getCrimsonVisorOledTexture(),
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
 
-  // Wide rear flagship visor module lifted cleanly above exhausts & separated behind spoiler mounts/blades
+  // Wide edge-to-edge fullscreen rear visor module lifted cleanly above exhausts & separated from spoiler mounts
   const visorGrp = new THREE.Group();
   const onWing = spoilerId === 'gt' || spoilerId === 'classic';
   const mountY = spoilerId === 'gt' ? 1.94 : spoilerId === 'classic' ? 1.82 : 1.8;
@@ -229,15 +445,15 @@ export function buildCrimsonVisorDetailsInto(grp, spoilerId) {
 
   // Sculpted dark-crimson cradle underneath when mounted standalone on the rear deck
   if (!onWing) {
-    const cradle = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.24, 0.28), darkTrimMat);
-    cradle.position.set(0, -0.44, -0.08);
+    const cradle = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.22, 0.26), darkTrimMat);
+    cradle.position.set(0, -0.47, -0.08);
     cradle.castShadow = true;
     visorGrp.add(cradle);
   }
 
-  // Raised metallic crimson outer bezel
-  const outerBezelGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.52, 0.72, 0.2), {
-    depth: 0.12,
+  // Sleek thin burgundy-crimson metallic outer frame (z = -0.055 .. +0.055)
+  const outerBezelGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.54, 0.82, 0.19), {
+    depth: 0.11,
     bevelEnabled: false,
   });
   outerBezelGeo.center();
@@ -245,73 +461,120 @@ export function buildCrimsonVisorDetailsInto(grp, spoilerId) {
   outerBezel.castShadow = true;
   visorGrp.add(outerBezel);
 
-  // Subtle molten amber accent lip cleanly proud of bezel face (zero z-fighting)
-  const rimGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.56, 0.76, 0.22), {
+  // Razor-thin glossy black inner bezel (z = +0.046 .. +0.070)
+  const innerBezelGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.48, 0.76, 0.165), {
     depth: 0.024,
     bevelEnabled: false,
   });
-  rimGeo.center();
-  const rim = new THREE.Mesh(rimGeo, amberGlowMat);
-  rim.position.z = 0.064;
-  visorGrp.add(rim);
+  innerBezelGeo.center();
+  const innerBezel = new THREE.Mesh(innerBezelGeo, innerBezelMat);
+  innerBezel.position.z = 0.058;
+  visorGrp.add(innerBezel);
 
-  // Wide dark obsidian glass visor surface cleanly proud of accent lip
-  const glassGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.4, 0.58, 0.15), {
-    depth: 0.036,
-    bevelEnabled: false,
-  });
-  glassGeo.center();
-  const glassPlate = new THREE.Mesh(glassGeo, visorGlassMat);
-  glassPlate.position.z = 0.084;
-  visorGrp.add(glassPlate);
-
-  // Left side of visor (negative X when viewed from behind): TWO vertically stacked large glossy dark circular lenses
-  for (const ly of [0.15, -0.15]) {
-    const lx = -0.41;
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.142, 0.056, 18), lensBarrelMat);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(lx, ly, 0.112);
-    visorGrp.add(barrel);
-
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.108, 0.064, 18), lensGlassMat);
-    lens.rotation.x = Math.PI / 2;
-    lens.position.set(lx, ly, 0.118);
-    visorGrp.add(lens);
-
-    // Subtle dark-blue optical anti-reflective lens ring & specular reflection glint
-    const blueRing = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.012, 6, 18), blueCoatMat);
-    blueRing.position.set(lx, ly, 0.152);
-    visorGrp.add(blueRing);
-
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.024, 6, 6), blueGlintMat);
-    glint.position.set(lx + 0.034, ly + 0.036, 0.156);
-    visorGrp.add(glint);
+  // Edge-to-edge fullscreen rounded-rectangle OLED screen with normalized [0..1] UVs
+  const screenW = 1.44;
+  const screenH = 0.72;
+  const screenR = 0.148;
+  const screenGeo = new THREE.ShapeGeometry(createRoundedRectShape(screenW, screenH, screenR), 20);
+  const posAttr = screenGeo.attributes.position;
+  const uvAttr = screenGeo.attributes.uv;
+  for (let i = 0; i < posAttr.count; i++) {
+    uvAttr.setXY(
+      i,
+      (posAttr.getX(i) + screenW * 0.5) / screenW,
+      (posAttr.getY(i) + screenH * 0.5) / screenH
+    );
   }
-
-  // Right side of visor (positive X when viewed from behind): glowing procedural OLED display cleanly proud of glass
-  const oledScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.47), oledMat);
-  oledScreen.position.set(0.23, 0, 0.108);
+  uvAttr.needsUpdate = true;
+  const oledScreen = new THREE.Mesh(screenGeo, oledMat);
+  oledScreen.position.z = 0.074;
   visorGrp.add(oledScreen);
 
-  // Just below the visor: tiny dark pill sensor + bright warm-white LED flash dot
+  // Two large stacked glossy black camera lenses over the left side of the fullscreen display
+  // Barrel front sits at z = 0.110 (+0.036 proud of screen z = 0.074) with polygonOffset for zero z-fighting
+  const lx = -0.44;
+  for (const [ly, isPeriscope] of [[0.165, false], [-0.165, true]]) {
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.144, 0.148, 0.038, 28), gunmetalRingMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(lx, ly, 0.091);
+    visorGrp.add(barrel);
+
+    const lipRing = new THREE.Mesh(new THREE.TorusGeometry(0.141, 0.011, 10, 28), gunmetalLipMat);
+    lipRing.position.set(lx, ly, 0.109);
+    visorGrp.add(lipRing);
+
+    const lensGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.130, 0.130, 0.012, 28), lensGlassMat);
+    lensGlass.rotation.x = Math.PI / 2;
+    lensGlass.position.set(lx, ly, 0.107);
+    visorGrp.add(lensGlass);
+
+    const stepRing = new THREE.Mesh(new THREE.TorusGeometry(0.100, 0.006, 8, 24), gunmetalRingMat);
+    stepRing.position.set(lx, ly, 0.114);
+    visorGrp.add(stepRing);
+
+    if (!isPeriscope) {
+      // Top lens: circular optical aperture with subtle neutral reflection
+      const innerOptic = new THREE.Mesh(new THREE.CircleGeometry(0.062, 24), opticalDarkMat);
+      innerOptic.position.set(lx, ly, 0.115);
+      visorGrp.add(innerOptic);
+
+      const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.030, 20), periscopeGlassMat);
+      pupil.position.set(lx, ly, 0.117);
+      visorGrp.add(pupil);
+
+      const glint = new THREE.Mesh(new THREE.CircleGeometry(0.022, 14), subtleReflectMat);
+      glint.position.set(lx - 0.042, ly + 0.042, 0.118);
+      visorGrp.add(glint);
+    } else {
+      // Bottom lens: subtle rounded-square periscope aperture inside the round housing
+      const periFrame = new THREE.Mesh(
+        new THREE.ShapeGeometry(createRoundedRectShape(0.120, 0.106, 0.018), 10),
+        periscopeFrameMat
+      );
+      periFrame.position.set(lx, ly, 0.115);
+      visorGrp.add(periFrame);
+
+      const periGlass = new THREE.Mesh(
+        new THREE.ShapeGeometry(createRoundedRectShape(0.090, 0.078, 0.012), 8),
+        periscopeGlassMat
+      );
+      periGlass.position.set(lx, ly, 0.117);
+      visorGrp.add(periGlass);
+
+      const streak = new THREE.Mesh(new THREE.PlaneGeometry(0.056, 0.012), subtleReflectMat);
+      streak.rotation.z = Math.PI / 5;
+      streak.position.set(lx - 0.012, ly + 0.014, 0.119);
+      visorGrp.add(streak);
+    }
+  }
+
+  // Just below the visor: tiny dark pill sensor + bright warm-white LED flash dot (dark metallic ring)
   const pillBezel = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.14, 4, 8), darkTrimMat);
   pillBezel.rotation.z = Math.PI / 2;
-  pillBezel.position.set(-0.14, -0.44, 0.028);
+  pillBezel.position.set(-0.14, -0.47, 0.024);
   visorGrp.add(pillBezel);
 
-  const pillSensor = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.13, 4, 8), visorGlassMat);
+  const pillSensor = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.13, 4, 8), innerBezelMat);
   pillSensor.rotation.z = Math.PI / 2;
-  pillSensor.position.set(-0.14, -0.44, 0.048);
+  pillSensor.position.set(-0.14, -0.47, 0.044);
   visorGrp.add(pillSensor);
 
   const flashDot = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.04, 12), flashLedMat);
   flashDot.rotation.x = Math.PI / 2;
-  flashDot.position.set(0.14, -0.44, 0.05);
+  flashDot.position.set(0.14, -0.47, 0.046);
   visorGrp.add(flashDot);
 
-  const flashHalo = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.012, 6, 14), amberGlowMat);
-  flashHalo.position.set(0.14, -0.44, 0.062);
-  visorGrp.add(flashHalo);
+  const flashRing = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.01, 6, 14), darkTrimMat);
+  flashRing.position.set(0.14, -0.47, 0.058);
+  visorGrp.add(flashRing);
+
+  visorGrp.userData.crimsonFullscreenVisor = true;
+  visorGrp.userData.fullscreenOled = true;
+  visorGrp.userData.hasYellowBorder = false;
+  visorGrp.userData.lensCount = 2;
+  visorGrp.userData.hasPeriscope = true;
+  visorGrp.userData.hasBlueRings = false;
+  visorGrp.userData.lensNormalOffset = 0.036;
 
   grp.add(visorGrp);
 
@@ -321,7 +584,7 @@ export function buildCrimsonVisorDetailsInto(grp, spoilerId) {
     molding.position.set(side * 1.26, 0.78, 0.07);
     grp.add(molding);
 
-    const glowLine = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.055, 0.7), amberGlowMat);
+    const glowLine = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.055, 0.7), amberSideMat);
     glowLine.position.set(side * 1.268, 0.78, 0.07);
     grp.add(glowLine);
   }
@@ -350,6 +613,9 @@ export function buildMintBreezeDetailsInto(grp, spoilerId) {
     color: 0xbff5e4,
     roughness: 0.22,
     metalness: 0.55,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const pillBlackMat = new THREE.MeshStandardMaterial({
     color: 0x090c10,
@@ -360,12 +626,14 @@ export function buildMintBreezeDetailsInto(grp, spoilerId) {
     color: 0x04070a,
     roughness: 0.03,
     metalness: 0.78,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   const lensGlintMat = new THREE.MeshBasicMaterial({ color: 0x99ffe0 });
-  const flashWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const mintGlowMat = new THREE.MeshBasicMaterial({ color: 0x7fffd4 });
 
-  // Sleek rounded-pill rear camera island lifted cleanly (+0.04 Y) and clear of spoiler mounts/blades
+  // Clean symmetrical rounded-pill rear camera island centered with 3 evenly spaced lenses (zero flash dot/line)
   const pillGrp = new THREE.Group();
   const onWing = spoilerId === 'gt' || spoilerId === 'classic';
   const mountY = spoilerId === 'gt' ? 1.93 : spoilerId === 'classic' ? 1.8 : spoilerId === 'twinfins' ? 1.72 : 1.7;
@@ -373,9 +641,12 @@ export function buildMintBreezeDetailsInto(grp, spoilerId) {
   pillGrp.position.set(0, mountY, mountZ);
   pillGrp.rotation.x = onWing ? -0.16 : -0.3;
   pillGrp.rotation.y = Math.PI;
+  pillGrp.userData.mintCameraPill = true;
+  pillGrp.userData.lensCount = 3;
+  pillGrp.userData.hasFlash = false;
 
-  // Sculpted soft satin-mint deck housing base
-  const deckBarGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.54, 0.54, 0.22), {
+  // Symmetrical soft satin-mint rounded pill housing base
+  const deckBarGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.34, 0.48, 0.24), {
     depth: 0.09,
     bevelEnabled: false,
   });
@@ -385,40 +656,36 @@ export function buildMintBreezeDetailsInto(grp, spoilerId) {
   deckBar.castShadow = true;
   pillGrp.add(deckBar);
 
-  // Soft satin-mint plinth cradle underneath when no rear spoiler blade sits behind the bar
+  // Soft satin-mint plinth cradle underneath when no rear spoiler blade sits behind the pill
   if (!onWing) {
-    const cradle = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.24, 0.3), satinMintFrameMat);
+    const cradle = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.24, 0.28), satinMintFrameMat);
     cradle.position.set(0, -0.26, -0.07);
     cradle.castShadow = true;
     pillGrp.add(cradle);
   }
 
-  // Shifted slightly left so the rounded-pill island + right-beside LED flash dot sit symmetrically balanced
-  const pillCenterX = -0.1;
-
-  // Soft pastel-mint outer rim framing the glossy black pill (clean Z separation)
-  const rimGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.14, 0.43, 0.215), {
+  // Soft pastel-mint outer rim framing the glossy black pill (perfectly centered at x = 0)
+  const rimGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.22, 0.42, 0.21), {
     depth: 0.056,
     bevelEnabled: false,
   });
   rimGeo.center();
   const pillRim = new THREE.Mesh(rimGeo, softMintTrimMat);
-  pillRim.position.set(pillCenterX, 0, 0.044);
+  pillRim.position.set(0, 0, 0.044);
   pillGrp.add(pillRim);
 
-  // Glossy black rounded-pill camera island
-  const pillGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.06, 0.36, 0.18), {
+  // Glossy black rounded-pill camera island centered at x = 0
+  const pillGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.12, 0.35, 0.175), {
     depth: 0.044,
     bevelEnabled: false,
   });
   pillGeo.center();
   const pillIsland = new THREE.Mesh(pillGeo, pillBlackMat);
-  pillIsland.position.set(pillCenterX, 0, 0.078);
+  pillIsland.position.set(0, 0, 0.078);
   pillGrp.add(pillIsland);
 
-  // Three horizontally aligned circular glossy black lenses with crisp brushed silver-mint rings
-  for (const offset of [-0.32, 0.0, 0.32]) {
-    const lx = pillCenterX + offset;
+  // Three circular glossy black lenses centered & evenly spaced across the pill housing
+  for (const lx of [-0.34, 0.0, 0.34]) {
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.124, 0.044, 20), lensRingMat);
     barrel.rotation.x = Math.PI / 2;
     barrel.position.set(lx, 0, 0.104);
@@ -437,17 +704,6 @@ export function buildMintBreezeDetailsInto(grp, spoilerId) {
     glint.position.set(lx + 0.032, 0.032, 0.142);
     pillGrp.add(glint);
   }
-
-  // Tiny bright white LED flash dot right beside the rounded pill
-  const flashX = 0.6;
-  const flashBezel = new THREE.Mesh(new THREE.TorusGeometry(0.054, 0.012, 6, 16), lensRingMat);
-  flashBezel.position.set(flashX, 0, 0.05);
-  pillGrp.add(flashBezel);
-
-  const flashDot = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.04, 14), flashWhiteMat);
-  flashDot.rotation.x = Math.PI / 2;
-  flashDot.position.set(flashX, 0, 0.054);
-  pillGrp.add(flashDot);
 
   grp.add(pillGrp);
 
@@ -636,7 +892,7 @@ export function createHatMesh(hatId, sharedMats) {
   return grp;
 }
 
-export function createFaceMesh(styleId, skinMat, accentMat) {
+export function createFaceMesh(styleId, skinMat, accentMat, androidMatOverride = null) {
   const grp = new THREE.Group();
   const R = HEAD_RADIUS;
   const scleraMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -791,6 +1047,70 @@ export function createFaceMesh(styleId, skinMat, accentMat) {
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), glowTipMat);
       bulb.position.set(side * 0.27, R + 0.24, 0.02);
       grp.add(bulb);
+    }
+  } else if (styleId === 'android' || styleId === 'droid_bot') {
+    // Clean satin-matte green "Android" mascot head: smooth hemisphere dome (flat bottom,
+    // smoothly rounded top), glossy jet-black circular eyes with crisp specular catchlights,
+    // and two smooth rounded capsule-shaped green antennae angled outward (zero ear rings/seams).
+    const useSharedAndroidMat = Boolean(androidMatOverride);
+    const androidGreenMat = androidMatOverride || new THREE.MeshStandardMaterial({
+      color: 0x3ddc84,
+      roughness: 0.44,
+      metalness: 0.04,
+      emissive: 0x0b2a18,
+      emissiveIntensity: 0.12,
+    });
+    const jetBlackEyeMat = new THREE.MeshStandardMaterial({
+      color: 0x111111,
+      roughness: 0.06,
+      metalness: 0.18,
+    });
+    const specularMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+    // Clean hemisphere dome matching ANDROID_RADIUS (100% flush with torso cylinder, 0.035u horizontal gap)
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(ANDROID_RADIUS, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      androidGreenMat
+    );
+    dome.userData.sharedMat = useSharedAndroidMat;
+    dome.scale.set(1.0, 1.04, 1.0);
+    dome.position.y = -0.19;
+    dome.castShadow = true;
+    grp.add(dome);
+
+    const flatBottom = new THREE.Mesh(new THREE.CircleGeometry(ANDROID_RADIUS, 28), androidGreenMat);
+    flatBottom.userData.sharedMat = useSharedAndroidMat;
+    flatBottom.rotation.x = Math.PI / 2;
+    flatBottom.position.y = -0.19;
+    grp.add(flatBottom);
+
+    for (const side of [-1, 1]) {
+      // Glossy jet-black circular eyes (#111111) with subtle white specular highlight catchlights
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.058, 16, 12), jetBlackEyeMat);
+      eye.scale.set(1.0, 1.0, 0.5);
+      eye.position.set(side * 0.172, 0.005, 0.363);
+      eye.rotation.y = side * 0.44;
+      eye.rotation.x = -0.4;
+
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), specularMat);
+      glint.position.set(-0.018, 0.02, 0.051);
+      eye.add(glint);
+      grp.add(eye);
+
+      // Two smooth rounded capsule-shaped green antennae on spring-wobble pivots
+      const antPivot = new THREE.Group();
+      antPivot.position.set(side * 0.225, 0.165, 0.0);
+      antPivot.rotation.z = -side * 0.5;
+      antPivot.userData.androidAntenna = side;
+      antPivot.userData.baseRotZ = -side * 0.5;
+
+      const antenna = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.23, 8, 12), androidGreenMat);
+      antenna.userData.sharedMat = useSharedAndroidMat;
+      antenna.position.y = 0.135;
+      antenna.castShadow = true;
+      antPivot.add(antenna);
+
+      grp.add(antPivot);
     }
   } else {
     // Classic expressive eyes + sporty aviator goggles
@@ -1260,6 +1580,8 @@ export class Kart {
     this.builtSkin = '';
     this.builtFace = '';
     this.builtHat = '';
+    this.androidAntennaPivots = [];
+    this.antennaPhase = Math.random() * Math.PI * 2;
 
     this._buildMesh();
 
@@ -1320,6 +1642,16 @@ export class Kart {
     this.primaryMat = this._makePaintMat(this.colorHex);
     this.accentMat = this._makePaintMat('#f8fafc');
     this.suitMat = this._makePaintMat(this.colorHex);
+    this.androidGreenMat = new THREE.MeshStandardMaterial({
+      color: 0x3ddc84,
+      roughness: 0.44,
+      metalness: 0.04,
+      emissive: 0x0b2a18,
+      emissiveIntensity: 0.12,
+    });
+    this.androidGreenMat.userData.baseEmissiveHex = 0x0b2a18;
+    this.androidGreenMat.userData.baseEmissiveIntensity = 0.12;
+    this.paintMats.push(this.androidGreenMat);
     this.skinMat = new THREE.MeshToonMaterial({ color: 0xffd7b5, gradientMap: getToonGradientMap() });
     this.sharedMats = {
       primaryMat: this.primaryMat,
@@ -1349,58 +1681,70 @@ export class Kart {
     addSharedMesh(this.steeringWheel, new THREE.CylinderGeometry(0.07, 0.07, 0.06, 10), this.primaryMat, 0, 0, 0, Math.PI / 2);
     this.bodyGroup.add(this.steeringWheel);
 
-    // Sculpted rounded arcade racer driver (tapered torso, shoulders, collar/neck, chest stripe, belt, articulated arms)
+    // Sculpted rounded arcade racer driver (standard torso + swappable Legendary Android mascot torso)
     this.driverUpperGroup = new THREE.Group();
     this.driverUpperGroup.position.set(0, 1.04, -0.15);
     this.bodyGroup.add(this.driverUpperGroup);
 
+    this.standardTorsoGroup = new THREE.Group();
+    this.driverUpperGroup.add(this.standardTorsoGroup);
+
     // Tapered athletic torso + rounded chest shoulder dome + rounded waist base
-    addSharedMesh(this.driverUpperGroup, new THREE.CylinderGeometry(0.365, 0.285, 0.54, 16), this.suitMat, 0, 0.28, 0, 0, 0, 0, true);
-    const chestCap = addSharedMesh(this.driverUpperGroup, new THREE.SphereGeometry(0.365, 16, 10), this.suitMat, 0, 0.53, 0, 0, 0, 0, true);
+    addSharedMesh(this.standardTorsoGroup, new THREE.CylinderGeometry(0.365, 0.285, 0.54, 16), this.suitMat, 0, 0.28, 0, 0, 0, 0, true);
+    const chestCap = addSharedMesh(this.standardTorsoGroup, new THREE.SphereGeometry(0.365, 16, 10), this.suitMat, 0, 0.53, 0, 0, 0, 0, true);
     chestCap.scale.set(1.04, 0.5, 0.88);
-    const hipCap = addSharedMesh(this.driverUpperGroup, new THREE.SphereGeometry(0.285, 14, 8), this.suitMat, 0, 0.03, 0);
+    const hipCap = addSharedMesh(this.standardTorsoGroup, new THREE.SphereGeometry(0.285, 14, 8), this.suitMat, 0, 0.03, 0);
     hipCap.scale.set(1.0, 0.55, 0.92);
 
     // Subtle curved front racing chest stripe + racing waist belt & silver buckle
     addSharedMesh(
-      this.driverUpperGroup,
+      this.standardTorsoGroup,
       new THREE.CylinderGeometry(0.373, 0.293, 0.46, 14, 1, true, -0.22, 0.44),
       this.accentMat,
       0,
       0.29,
       0
     );
-    addSharedMesh(this.driverUpperGroup, new THREE.TorusGeometry(0.305, 0.044, 8, 18), this.sharedMats.darkMat, 0, 0.11, 0, Math.PI / 2);
-    addSharedMesh(this.driverUpperGroup, new THREE.BoxGeometry(0.15, 0.1, 0.055), this.sharedMats.chromeMat, 0, 0.11, 0.32);
+    addSharedMesh(this.standardTorsoGroup, new THREE.TorusGeometry(0.305, 0.044, 8, 18), this.sharedMats.darkMat, 0, 0.11, 0, Math.PI / 2);
+    addSharedMesh(this.standardTorsoGroup, new THREE.BoxGeometry(0.15, 0.1, 0.055), this.sharedMats.chromeMat, 0, 0.11, 0.32);
 
     // Contoured racing collar + rounded neck
-    addSharedMesh(this.driverUpperGroup, new THREE.TorusGeometry(0.215, 0.062, 8, 16), this.accentMat, 0, 0.63, 0.01, Math.PI / 2);
-    addSharedMesh(this.driverUpperGroup, new THREE.CylinderGeometry(0.145, 0.165, 0.2, 12), this.skinMat, 0, 0.72, 0.02);
+    addSharedMesh(this.standardTorsoGroup, new THREE.TorusGeometry(0.215, 0.062, 8, 16), this.accentMat, 0, 0.63, 0.01, Math.PI / 2);
+    addSharedMesh(this.standardTorsoGroup, new THREE.CylinderGeometry(0.145, 0.165, 0.2, 12), this.skinMat, 0, 0.72, 0.02);
 
     // Sculpted shoulders + articulated rounded upper arms + elbows + forearms + gloved hands gripping the steering wheel
     const gloveMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.48 });
     for (const side of [-1, 1]) {
       // Shoulder pad
-      addSharedMesh(this.driverUpperGroup, new THREE.SphereGeometry(0.155, 12, 10), this.suitMat, side * 0.37, 0.49, 0.01, 0, 0, 0, true);
+      addSharedMesh(this.standardTorsoGroup, new THREE.SphereGeometry(0.155, 12, 10), this.suitMat, side * 0.37, 0.49, 0.01, 0, 0, 0, true);
       // Upper arm: shoulder -> elbow
-      addLimbSegment(this.driverUpperGroup, side * 0.38, 0.48, 0.02, side * 0.42, 0.3, 0.27, 0.095, this.suitMat);
+      addLimbSegment(this.standardTorsoGroup, side * 0.38, 0.48, 0.02, side * 0.42, 0.3, 0.27, 0.095, this.suitMat);
       // Rounded elbow joint
-      addSharedMesh(this.driverUpperGroup, new THREE.SphereGeometry(0.092, 10, 8), this.suitMat, side * 0.42, 0.3, 0.27);
+      addSharedMesh(this.standardTorsoGroup, new THREE.SphereGeometry(0.092, 10, 8), this.suitMat, side * 0.42, 0.3, 0.27);
       // Forearm: elbow -> wrist right behind steering wheel rim
-      addLimbSegment(this.driverUpperGroup, side * 0.42, 0.3, 0.27, side * 0.25, 0.34, 0.55, 0.082, this.suitMat);
+      addLimbSegment(this.standardTorsoGroup, side * 0.42, 0.3, 0.27, side * 0.25, 0.34, 0.55, 0.082, this.suitMat);
       // Accent wrist cuff
-      addSharedMesh(this.driverUpperGroup, new THREE.TorusGeometry(0.085, 0.024, 6, 12), this.accentMat, side * 0.26, 0.34, 0.53, 0, -side * 0.45);
+      addSharedMesh(this.standardTorsoGroup, new THREE.TorusGeometry(0.085, 0.024, 6, 12), this.accentMat, side * 0.26, 0.34, 0.53, 0, -side * 0.45);
       // Rounded gloved hand gripping the steering wheel rim
       const glove = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), gloveMat);
       glove.position.set(side * 0.23, 0.34, 0.58);
       glove.castShadow = true;
-      this.driverUpperGroup.add(glove);
+      this.standardTorsoGroup.add(glove);
     }
 
-    this.head = new THREE.Mesh(new THREE.SphereGeometry(HEAD_RADIUS, 16, 12), this.skinMat);
+    // Legendary "Android" clean green mascot torso & pill arms (toggled on when style === 'android')
+    this.androidTorsoGroup = new THREE.Group();
+    buildAndroidBodyInto(this.androidTorsoGroup, this.androidGreenMat);
+    this.androidTorsoGroup.visible = false;
+    this.driverUpperGroup.add(this.androidTorsoGroup);
+
+    this.head = new THREE.Group();
     this.head.position.set(0, 0.98, 0.02);
-    this.head.castShadow = true;
     this.driverUpperGroup.add(this.head);
+
+    this.headSphere = new THREE.Mesh(new THREE.SphereGeometry(HEAD_RADIUS, 16, 12), this.skinMat);
+    this.headSphere.castShadow = true;
+    this.head.add(this.headSphere);
 
     this.head.add(this.faceGroup);
 
@@ -1581,10 +1925,28 @@ export class Kart {
       this.builtSkin = skinKey;
     }
 
+    const isAndroid = c.style === 'android';
+    let hatChanged = false;
+
     if (this.builtFace !== c.style) {
       disposeGroupContents(this.faceGroup);
-      this.faceGroup.add(createFaceMesh(c.style, this.skinMat, this.accentMat));
+      const faceMesh = createFaceMesh(c.style, this.skinMat, this.accentMat, this.androidGreenMat);
+      this.faceGroup.add(faceMesh);
       this.builtFace = c.style;
+
+      if (this.headSphere) this.headSphere.visible = !isAndroid;
+      if (this.standardTorsoGroup) this.standardTorsoGroup.visible = !isAndroid;
+      if (this.androidTorsoGroup) this.androidTorsoGroup.visible = isAndroid;
+
+      this.androidAntennaPivots = [];
+      if (isAndroid) {
+        faceMesh.traverse((obj) => {
+          if (obj.userData?.androidAntenna) {
+            this.androidAntennaPivots.push(obj);
+          }
+        });
+      }
+      hatChanged = true;
     }
 
     if (this.builtHat !== c.hat) {
@@ -1592,6 +1954,38 @@ export class Kart {
       this.hatMesh = createHatMesh(c.hat, this.sharedMats);
       this.hatAnchor.add(this.hatMesh);
       this.builtHat = c.hat;
+      hatChanged = true;
+    }
+
+    // Seat toppers cleanly on Android's dome head (nestling Crown between the twin antennae)
+    if (hatChanged) {
+      if (isAndroid) {
+        if (c.hat === 'crown') {
+          this.hatAnchor.position.set(0, -0.04, 0);
+          this.hatAnchor.scale.setScalar(0.82);
+        } else if (c.hat === 'mohawk') {
+          this.hatAnchor.position.set(0, -0.12, 0);
+          this.hatAnchor.scale.setScalar(0.92);
+        } else if (c.hat === 'horns') {
+          this.hatAnchor.position.set(0, -0.07, 0);
+          this.hatAnchor.scale.setScalar(0.92);
+        } else if (c.hat === 'cap') {
+          this.hatAnchor.position.set(0, -0.18, 0);
+          this.hatAnchor.scale.setScalar(1.0);
+        } else if (c.hat === 'helmet') {
+          this.hatAnchor.position.set(0, -0.19, 0);
+          this.hatAnchor.scale.setScalar(1.0);
+        } else if (c.hat === 'headphones') {
+          this.hatAnchor.position.set(0, -0.19, 0);
+          this.hatAnchor.scale.setScalar(1.0);
+        } else {
+          this.hatAnchor.position.set(0, 0, 0);
+          this.hatAnchor.scale.setScalar(1.0);
+        }
+      } else {
+        this.hatAnchor.position.set(0, 0, 0);
+        this.hatAnchor.scale.setScalar(1.0);
+      }
     }
 
     if (this.isShowcasePreview && this.shieldMesh) {
@@ -1751,6 +2145,11 @@ export class Kart {
     this.invulnTimer = SPAWN_INVULN_DURATION;
     this.shieldTimer = 0;
     this.hitFlashTimer = 0;
+    this.weaponId = null;
+    this.ammo = 0;
+    this.fireCooldown = 0;
+    this.rouletteTimer = 0;
+    this.pendingWeaponId = null;
     this.carryingFlag = null;
     this.lastAttacker = null;
     this.bodyGroup.rotation.set(0, 0, 0);
@@ -1821,13 +2220,14 @@ export class Kart {
   }
 
   update(dt, input, arena, particles, audio, callbacks) {
-    if (this.bumpSoundCooldown > 0) this.bumpSoundCooldown -= dt;
-    if (this.fireCooldown > 0) this.fireCooldown -= dt;
-    if (this.quickBoostCooldown > 0) this.quickBoostCooldown -= dt;
-    if (this.invulnTimer > 0) this.invulnTimer -= dt;
-    if (this.shieldTimer > 0) this.shieldTimer -= dt;
-    if (this.boostTimer > 0) this.boostTimer -= dt;
-    if (this.nitroTimer > 0) this.nitroTimer -= dt;
+    if (this.bumpSoundCooldown > 0) this.bumpSoundCooldown = Math.max(0, this.bumpSoundCooldown - dt);
+    if (!Number.isFinite(this.fireCooldown) || this.fireCooldown <= 0) this.fireCooldown = 0;
+    else this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+    if (this.quickBoostCooldown > 0) this.quickBoostCooldown = Math.max(0, this.quickBoostCooldown - dt);
+    if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+    if (this.shieldTimer > 0) this.shieldTimer = Math.max(0, this.shieldTimer - dt);
+    if (this.boostTimer > 0) this.boostTimer = Math.max(0, this.boostTimer - dt);
+    if (this.nitroTimer > 0) this.nitroTimer = Math.max(0, this.nitroTimer - dt);
 
     // Decay ram cooldowns
     for (const [id, cd] of this.ramCooldowns.entries()) {
@@ -2268,6 +2668,29 @@ export class Kart {
     if (this.head) {
       this.head.rotation.y = this.steerAngle * 0.34;
       this.head.rotation.z = -this.steerAngle * 0.1;
+    }
+
+    // Playful spring wobble / bob on Legendary Android antennae while driving, drifting, boosting, or hopping
+    if (this.androidAntennaPivots && this.androidAntennaPivots.length > 0) {
+      const speedNorm = Math.min(1.5, Math.abs(this.speed) / 28);
+      const isBoosting = this.boostTimer > 0 || this.nitroTimer > 0;
+      const bounceBoost = this.garageJumpTimer > 0 ? 1.0 : this.squashTimer > 0 ? 0.65 : 0;
+      this.antennaPhase += dt * (4.6 + speedNorm * 10.5 + (isBoosting ? 8.5 : 0) + (this.drifting ? 5.2 : 0) + bounceBoost * 9.0);
+      const antDamp = Math.min(1, dt * 16);
+      const ampZ = 0.055 + speedNorm * 0.1 + (isBoosting ? 0.095 : 0) + (this.drifting ? 0.075 : 0) + bounceBoost * 0.16;
+      const ampX = 0.04 + speedNorm * 0.075 + (isBoosting ? 0.085 : 0) + bounceBoost * 0.14;
+      const turnLagZ = -this.steerAngle * 0.26 - (this.drifting ? this.driftDir * 0.16 : 0);
+      const windBendX = -speedNorm * 0.24 - (isBoosting ? 0.26 : 0);
+
+      for (const pivot of this.androidAntennaPivots) {
+        const side = pivot.userData.androidAntenna || 1;
+        const baseZ = pivot.userData.baseRotZ ?? (-side * 0.52);
+        const phaseOff = side > 0 ? 0.55 : 0;
+        const targetZ = baseZ + turnLagZ + Math.sin(this.antennaPhase + phaseOff) * ampZ;
+        const targetX = windBendX + Math.cos(this.antennaPhase * 1.32 + phaseOff) * ampX;
+        pivot.rotation.z += (targetZ - pivot.rotation.z) * antDamp;
+        pivot.rotation.x += (targetX - pivot.rotation.x) * antDamp;
+      }
     }
 
     // Invincibility shield visual (always hidden on Garage showcase preview!)

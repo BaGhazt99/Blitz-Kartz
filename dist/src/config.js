@@ -142,6 +142,15 @@ export const CHARACTER_STYLES = [
   { id: 'ninja', label: 'Ninja', icon: '🥷', price: 350 },
   { id: 'cat', label: 'Cat', icon: '🐱', price: 400 },
   { id: 'alien', label: 'Alien', icon: '👽', price: 600 },
+  {
+    id: 'android',
+    label: 'Android',
+    shortLabel: 'Android',
+    icon: '🤖',
+    tier: 'LEGENDARY',
+    price: 2600,
+    desc: 'Satin-matte green mascot · glossy black eyes · twin capsule antennae & pill arms',
+  },
 ];
 
 export const KART_HATS = [
@@ -311,6 +320,7 @@ export function getTrailById(id) {
 
 export function migrateLegacyShopKey(key) {
   if (typeof key !== 'string') return '';
+  if (key === 'charStyle:droid_bot') return 'charStyle:android';
   if (key.startsWith('kartSkin:') && !VALID_KART_SKINS.has(key.slice('kartSkin:'.length))) {
     return 'kartSkin:prism_nova';
   }
@@ -332,9 +342,10 @@ export function normalizeLoadout(raw = {}, legacyColorId = null, legacyHatId = n
       ? rawSkin
       : (typeof rawSkin === 'string' && rawSkin.length > 0 && rawSkin !== 'none' ? 'prism_nova' : DEFAULT_LOADOUT.kart.skin);
 
+  const rawStyle = cIn.style === 'droid_bot' ? 'android' : cIn.style;
   return {
     character: {
-      style: VALID_CHAR_STYLES.has(cIn.style) ? cIn.style : DEFAULT_LOADOUT.character.style,
+      style: VALID_CHAR_STYLES.has(rawStyle) ? rawStyle : DEFAULT_LOADOUT.character.style,
       skinColor: VALID_SKINS.has(cIn.skinColor) ? cIn.skinColor : DEFAULT_LOADOUT.character.skinColor,
       suitColor,
       hat,
@@ -363,7 +374,8 @@ export function createRandomBotLoadout(seedIdx = 0, usedPrimaryIds = new Set()) 
   const availColors = KART_COLORS.filter((c) => !usedPrimaryIds.has(c.id));
   const primary = availColors.length > 0 ? availColors[seedIdx % availColors.length] : KART_COLORS[seedIdx % KART_COLORS.length];
   usedPrimaryIds.add(primary.id);
-  const style = CHARACTER_STYLES[(seedIdx + Math.floor(Math.random() * CHARACTER_STYLES.length)) % CHARACTER_STYLES.length].id;
+  const botStyles = CHARACTER_STYLES.filter((s) => !s.tier);
+  const style = botStyles[(seedIdx + Math.floor(Math.random() * botStyles.length)) % botStyles.length].id;
   const skin =
     style === 'alien'
       ? 'alien'

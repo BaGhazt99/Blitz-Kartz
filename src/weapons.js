@@ -128,6 +128,7 @@ export class WeaponSystem {
     kart.rouletteTimer = kart.isPlayer ? 1.05 : 0.65;
     kart.rouletteStepTimer = 0.05;
     kart.rouletteIndex = Math.floor(Math.random() * WEAPON_ORDER.length);
+    kart.fireCooldown = 0;
   }
 
   grantWeaponImmediate(kart, weaponId) {
@@ -137,7 +138,7 @@ export class WeaponSystem {
     kart.pendingWeaponId = null;
     kart.weaponId = weaponId;
     kart.ammo = def.ammo;
-    kart.fireCooldown = 0.05;
+    kart.fireCooldown = 0;
   }
 
   getPlayerLockTarget(playerKart, allKarts) {
@@ -173,7 +174,9 @@ export class WeaponSystem {
   }
 
   fireWeapon(kart, allKarts, arena, particles, audio, onFireBroadcast = null) {
-    if (!kart.alive || !kart.weaponId || kart.ammo <= 0 || kart.fireCooldown > 0) return false;
+    if (!kart.alive || !kart.weaponId || kart.ammo <= 0) return false;
+    if (!Number.isFinite(kart.fireCooldown)) kart.fireCooldown = 0;
+    if (kart.fireCooldown > 0) return false;
     const weaponId = kart.weaponId;
     const def = WEAPONS[weaponId];
     if (!def) return false;

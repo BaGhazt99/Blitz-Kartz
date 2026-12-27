@@ -9,6 +9,19 @@ let cachedPrismNovaTex = null;
 let cachedPrismEmblemTex = null;
 let cachedCrimsonBodyTex = null;
 let cachedCrimsonOledTex = null;
+let cachedCrimsonOledCanvas = null;
+let cachedCrimsonOledBgCanvas = null;
+let cachedCrimsonClockSecKey = -1;
+let cachedCrimsonClockState = {
+  hours: 0,
+  minutes: 0,
+  seconds: 0,
+  hourAngle: 0,
+  minAngle: 0,
+  pivotX: 572,
+  pivotY: 256,
+  drawCount: 0,
+};
 let cachedMintBodyTex = null;
 
 // Crisp 3-step cel-shading gradient map for stylized cartoon surfaces
@@ -958,91 +971,333 @@ export function getCrimsonVisorBodyTexture() {
   return tex;
 }
 
-// Procedural glowing OLED mini-display texture for the right half of the Crimson Visor rear module:
-// Warm molten amber / orange-red light curves + sleek minimalist glowing clock/speed accent.
-export function getCrimsonVisorOledTexture() {
-  if (cachedCrimsonOledTex) return cachedCrimsonOledTex;
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 160;
-  const ctx = c.getContext('2d');
-
-  // Deep pure-OLED obsidian glass backdrop
-  ctx.fillStyle = '#07050b';
-  ctx.fillRect(0, 0, 256, 160);
-
-  // Warm molten ambient glow behind OLED ribbons
-  const glow = ctx.createRadialGradient(142, 92, 8, 142, 92, 126);
-  glow.addColorStop(0, 'rgba(255, 118, 24, 0.56)');
-  glow.addColorStop(0.45, 'rgba(220, 34, 42, 0.34)');
-  glow.addColorStop(1, 'rgba(15, 4, 10, 0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, 256, 160);
-
-  // Sweeping glowing molten amber / orange-red light curves
-  const drawWave = (yShift, width, stroke) => {
-    ctx.save();
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = width;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-10, 126 + yShift);
-    ctx.bezierCurveTo(64, 148 + yShift, 118, 22 + yShift, 266, 54 + yShift);
-    ctx.stroke();
-    ctx.restore();
-  };
-
-  const moltenGrad = ctx.createLinearGradient(0, 140, 256, 20);
-  moltenGrad.addColorStop(0.0, '#ff2644');
-  moltenGrad.addColorStop(0.45, '#ff7315');
-  moltenGrad.addColorStop(0.85, '#ffca44');
-  moltenGrad.addColorStop(1.0, '#fff3c4');
-
-  drawWave(6, 22, 'rgba(255, 68, 24, 0.35)');
-  drawWave(0, 11, moltenGrad);
-  drawWave(-2, 3.5, '#fff6d6');
-
-  // Secondary subtle crimson energy ribbon
-  ctx.strokeStyle = 'rgba(255, 52, 82, 0.65)';
-  ctx.lineWidth = 4;
+function drawRoundedRectPath(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w * 0.5, h * 0.5);
   ctx.beginPath();
-  ctx.moveTo(-8, 92);
-  ctx.bezierCurveTo(72, 116, 152, 74, 264, 108);
-  ctx.stroke();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
 
-  // Sleek minimalist glowing OLED digital clock & speed accent (zero brand text)
+function drawCrimsonVisorGlassRing(ctx, cx, cy, w, h, r, wall) {
+  const x = cx - w * 0.5;
+  const y = cy - h * 0.5;
+
+  // Deep ruby-obsidian inner well for crisp white clock readability
   ctx.save();
-  ctx.shadowColor = '#ff8822';
-  ctx.shadowBlur = 12;
-  ctx.font = '700 44px "Fredoka", "Rubik", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fff5dc';
-  ctx.fillText('08:26', 128, 72);
-
-  // Minimalist glowing speed telemetry bar beneath readout
-  const barGrad = ctx.createLinearGradient(44, 0, 212, 0);
-  barGrad.addColorStop(0, '#ff2a48');
-  barGrad.addColorStop(0.6, '#ff8c1a');
-  barGrad.addColorStop(1, '#ffe47a');
-  ctx.fillStyle = barGrad;
-  ctx.fillRect(46, 118, 124, 7);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-  ctx.fillRect(174, 118, 36, 7);
-
-  ctx.font = '700 15px "Rubik", system-ui, sans-serif';
-  ctx.fillStyle = '#ffd180';
-  ctx.fillText('TURBO  ·  OLED', 128, 140);
+  drawRoundedRectPath(ctx, x + wall * 0.16, y + wall * 0.16, w - wall * 0.32, h - wall * 0.32, Math.max(10, r - wall * 0.16));
+  const innerWell = ctx.createRadialGradient(cx, cy, w * 0.08, cx, cy, Math.max(w, h) * 0.55);
+  innerWell.addColorStop(0, '#1b0204');
+  innerWell.addColorStop(0.68, '#2b0406');
+  innerWell.addColorStop(1, '#460809');
+  ctx.fillStyle = innerWell;
+  ctx.fill();
   ctx.restore();
 
-  // Subtle thin glass highlight border around mini OLED viewport
-  ctx.strokeStyle = 'rgba(255, 168, 96, 0.45)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(4, 4, 248, 152);
+  // Outer molten orange bloom shadow behind the sculpted glass wall
+  ctx.save();
+  drawRoundedRectPath(ctx, x, y, w, h, r);
+  ctx.shadowColor = 'rgba(255, 118, 46, 0.56)';
+  ctx.shadowBlur = 30;
+  const glassWallGrad = ctx.createLinearGradient(x, y, x + w, y + h);
+  glassWallGrad.addColorStop(0.0, '#c8441e');
+  glassWallGrad.addColorStop(0.38, '#6e1110');
+  glassWallGrad.addColorStop(0.68, '#9e2514');
+  glassWallGrad.addColorStop(1.0, '#df5b26');
+  ctx.strokeStyle = glassWallGrad;
+  ctx.lineWidth = wall;
+  ctx.stroke();
+  ctx.restore();
 
-  const tex = new THREE.CanvasTexture(c);
+  // Luminous molten amber-orange outer rim
+  ctx.save();
+  drawRoundedRectPath(ctx, x - wall * 0.44, y - wall * 0.44, w + wall * 0.88, h + wall * 0.88, r + wall * 0.44);
+  ctx.shadowColor = '#ff7b33';
+  ctx.shadowBlur = 16;
+  const outerRimGrad = ctx.createLinearGradient(x - wall * 0.4, y - wall * 0.4, x + w + wall * 0.4, y + h + wall * 0.4);
+  outerRimGrad.addColorStop(0.0, '#ffc999');
+  outerRimGrad.addColorStop(0.24, '#ff7b33');
+  outerRimGrad.addColorStop(0.54, '#8f180e');
+  outerRimGrad.addColorStop(0.8, '#ff994d');
+  outerRimGrad.addColorStop(1.0, '#ffe3c8');
+  ctx.strokeStyle = outerRimGrad;
+  ctx.lineWidth = 10;
+  ctx.stroke();
+  ctx.restore();
+
+  // Subtle inner glass-lip rim highlight
+  ctx.save();
+  drawRoundedRectPath(ctx, x + wall * 0.46, y + wall * 0.46, w - wall * 0.92, h - wall * 0.92, Math.max(8, r - wall * 0.46));
+  ctx.strokeStyle = 'rgba(255, 200, 152, 0.72)';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.restore();
+
+  // Crisp specular rim highlights along top-left & bottom-right curves
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 232, 208, 0.88)';
+  ctx.lineWidth = 3.5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, w * 0.5 + wall * 0.43, h * 0.5 + wall * 0.43, 0, Math.PI * 1.08, Math.PI * 1.48);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, w * 0.5 + wall * 0.43, h * 0.5 + wall * 0.43, 0, Math.PI * 0.08, Math.PI * 0.44);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCrimsonVisorClock(ctx, hours, minutes, seconds) {
+  const cx = 572;
+  const cy = ctx.canvas.height * 0.5;
+  const hourAngle = ((hours % 12) + minutes / 60) * ((Math.PI * 2) / 12) - Math.PI / 2;
+  const minAngle = (minutes + seconds / 60) * ((Math.PI * 2) / 60) - Math.PI / 2;
+
+  // Long, crisp white minute hand with rounded caps (~46.7% of H=512 display height)
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(minAngle);
+  ctx.shadowColor = 'rgba(255, 255, 255, 0.72)';
+  ctx.shadowBlur = 10;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 14;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(232, 0);
+  ctx.stroke();
+  ctx.restore();
+
+  // Thick glowing peach-white rounded-pill hour hand starting just past the center dot (~33.6% of H=512)
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(hourAngle);
+  ctx.shadowColor = 'rgba(255, 196, 158, 0.8)';
+  ctx.shadowBlur = 16;
+  const hourGrad = ctx.createLinearGradient(32, 0, 172, 0);
+  hourGrad.addColorStop(0.0, '#fff2e8');
+  hourGrad.addColorStop(1.0, '#ffe0cc');
+  ctx.strokeStyle = hourGrad;
+  ctx.lineWidth = 34;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(49, 0);
+  ctx.lineTo(155, 0);
+  ctx.stroke();
+  ctx.restore();
+
+  // Crisp white center pivot dot (r=27 -> 5.27% of H=512 display height)
+  ctx.save();
+  ctx.shadowColor = 'rgba(255, 232, 214, 0.8)';
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 27, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  return { hourAngle, minAngle, pivotX: cx, pivotY: cy };
+}
+
+export function getCrimsonVisorClockState() {
+  return {
+    hasTexture: Boolean(cachedCrimsonOledTex),
+    ...cachedCrimsonClockState,
+  };
+}
+
+export function updateCrimsonVisorOledClock(force = false) {
+  if (!cachedCrimsonOledTex || !cachedCrimsonOledCanvas || !cachedCrimsonOledBgCanvas) return false;
+
+  const now = new Date();
+  const hr = now.getHours();
+  const min = now.getMinutes();
+  const sec = now.getSeconds();
+  const secKey = hr * 3600 + min * 60 + sec;
+  if (!force && secKey === cachedCrimsonClockSecKey) return false;
+
+  const ctx = cachedCrimsonOledCanvas.getContext('2d');
+  ctx.clearRect(0, 0, cachedCrimsonOledCanvas.width, cachedCrimsonOledCanvas.height);
+  ctx.drawImage(cachedCrimsonOledBgCanvas, 0, 0);
+  const { hourAngle, minAngle, pivotX, pivotY } = drawCrimsonVisorClock(ctx, hr, min, sec);
+
+  cachedCrimsonClockSecKey = secKey;
+  cachedCrimsonClockState = {
+    hours: hr,
+    minutes: min,
+    seconds: sec,
+    hourAngle,
+    minAngle,
+    pivotX,
+    pivotY,
+    drawCount: cachedCrimsonClockState.drawCount + 1,
+  };
+  cachedCrimsonOledTex.needsUpdate = true;
+  return true;
+}
+
+// High-resolution procedural edge-to-edge fullscreen rear display texture for Crimson Visor:
+// Deep obsidian-crimson gradient, sculpted molten-glass "18" (vertical pill + stacked overlapping rings),
+// and minimal live analog clock centered inside the lower-right glass ring (zero brand text).
+export function getCrimsonVisorOledTexture() {
+  if (cachedCrimsonOledTex) return cachedCrimsonOledTex;
+
+  const W = 1024;
+  const H = 512;
+
+  const bg = document.createElement('canvas');
+  bg.width = W;
+  bg.height = H;
+  const ctx = bg.getContext('2d');
+
+  // Deep obsidian-crimson horizontal/diagonal backdrop (darkest behind the left lenses)
+  const bgGrad = ctx.createLinearGradient(0, 40, W, H - 30);
+  bgGrad.addColorStop(0.0, '#140202');
+  bgGrad.addColorStop(0.26, '#260404');
+  bgGrad.addColorStop(0.56, '#4a0808');
+  bgGrad.addColorStop(0.82, '#76150b');
+  bgGrad.addColorStop(1.0, '#8a1c0c');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Warm molten radial blooms behind the center-left pill & right "8" rings
+  const pillBloom = ctx.createRadialGradient(442, 256, 20, 442, 256, 280);
+  pillBloom.addColorStop(0.0, 'rgba(255, 112, 42, 0.44)');
+  pillBloom.addColorStop(0.45, 'rgba(198, 32, 16, 0.22)');
+  pillBloom.addColorStop(1.0, 'rgba(20, 2, 2, 0)');
+  ctx.fillStyle = pillBloom;
+  ctx.fillRect(0, 0, W, H);
+
+  const eightBloom = ctx.createRadialGradient(768, 256, 28, 768, 256, 330);
+  eightBloom.addColorStop(0.0, 'rgba(255, 112, 42, 0.44)');
+  eightBloom.addColorStop(0.5, 'rgba(198, 32, 16, 0.22)');
+  eightBloom.addColorStop(1.0, 'rgba(20, 2, 2, 0)');
+  ctx.fillStyle = eightBloom;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle dark vignette on the left behind the stacked lenses
+  const leftVignette = ctx.createLinearGradient(0, 0, 360, 0);
+  leftVignette.addColorStop(0.0, 'rgba(8, 1, 2, 0.68)');
+  leftVignette.addColorStop(0.6, 'rgba(14, 2, 3, 0.28)');
+  leftVignette.addColorStop(1.0, 'rgba(14, 2, 3, 0)');
+  ctx.fillStyle = leftVignette;
+  ctx.fillRect(0, 0, 360, H);
+
+  // Center-left sculpted 3D translucent glass pill / capsule ("1")
+  const pCx = 442;
+  const pCy = 256;
+  const pW = 148;
+  const pH = 376;
+  const pR = 74;
+  const pX = pCx - pW * 0.5;
+  const pY = pCy - pH * 0.5;
+
+  // 1. Soft outer molten ambient glow + translucent crimson-copper diagonal fill
+  ctx.save();
+  drawRoundedRectPath(ctx, pX, pY, pW, pH, pR);
+  ctx.shadowColor = 'rgba(255, 110, 40, 0.62)';
+  ctx.shadowBlur = 32;
+  const pillFill = ctx.createLinearGradient(pX, pY, pX + pW, pY + pH);
+  pillFill.addColorStop(0.0, '#6b1010');
+  pillFill.addColorStop(0.32, '#9e2414');
+  pillFill.addColorStop(0.66, '#3a0507');
+  pillFill.addColorStop(1.0, '#b83818');
+  ctx.fillStyle = pillFill;
+  ctx.fill();
+  ctx.restore();
+
+  // Upper-left warm radial refraction highlight inside the capsule
+  ctx.save();
+  drawRoundedRectPath(ctx, pX, pY, pW, pH, pR);
+  ctx.clip();
+  const pillRef = ctx.createRadialGradient(pX + 42, pY + 72, 6, pX + 42, pY + 72, 175);
+  pillRef.addColorStop(0.0, 'rgba(255, 168, 108, 0.32)');
+  pillRef.addColorStop(0.55, 'rgba(255, 102, 42, 0.12)');
+  pillRef.addColorStop(1.0, 'rgba(58, 5, 7, 0)');
+  ctx.fillStyle = pillRef;
+  ctx.fillRect(pX, pY, pW, pH);
+  ctx.restore();
+
+  // 2. Recessed deep ruby inner core capsule for volumetric glass depth
+  ctx.save();
+  drawRoundedRectPath(ctx, pX + 24, pY + 24, pW - 48, pH - 48, pR - 24);
+  ctx.shadowColor = 'rgba(28, 2, 4, 0.85)';
+  ctx.shadowBlur = 22;
+  const coreFill = ctx.createLinearGradient(pX + 24, pY + 24, pX + pW - 24, pY + pH - 24);
+  coreFill.addColorStop(0.0, '#2e0406');
+  coreFill.addColorStop(0.5, '#590c0c');
+  coreFill.addColorStop(1.0, '#210305');
+  ctx.fillStyle = coreFill;
+  ctx.fill();
+  ctx.restore();
+
+  // 3. Luminous molten amber-orange rim stroke + crisp bright highlight
+  ctx.save();
+  drawRoundedRectPath(ctx, pX, pY, pW, pH, pR);
+  ctx.shadowColor = '#ff7b33';
+  ctx.shadowBlur = 16;
+  const pillRim = ctx.createLinearGradient(pX, pY, pX + pW, pY + pH);
+  pillRim.addColorStop(0.0, '#ffc999');
+  pillRim.addColorStop(0.25, '#ff7b33');
+  pillRim.addColorStop(0.52, '#b02012');
+  pillRim.addColorStop(0.78, '#ff8c40');
+  pillRim.addColorStop(1.0, '#ffe0c2');
+  ctx.strokeStyle = pillRim;
+  ctx.lineWidth = 14;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  drawRoundedRectPath(ctx, pX + 2, pY + 2, pW - 4, pH - 4, pR - 2);
+  const pillRimSharp = ctx.createLinearGradient(pX, pY, pX + pW, pY + pH);
+  pillRimSharp.addColorStop(0.0, '#ffd8b8');
+  pillRimSharp.addColorStop(0.45, '#ff7b33');
+  pillRimSharp.addColorStop(1.0, '#ffd8b8');
+  ctx.strokeStyle = pillRimSharp;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.restore();
+
+  // Right side: two stacked overlapping sculpted glass rings forming a molten-glass "8"
+  // centered symmetrically around vertical midpoint (768, 256)
+  drawCrimsonVisorGlassRing(ctx, 768, 154, 236, 200, 92, 42);
+  drawCrimsonVisorGlassRing(ctx, 768, 358, 252, 212, 98, 44);
+
+  // Soft warm molten refraction glow at the overlap waist so the two rings fuse like molten glass
+  const waistGlow = ctx.createRadialGradient(768, 256, 6, 768, 256, 118);
+  waistGlow.addColorStop(0.0, 'rgba(255, 168, 96, 0.36)');
+  waistGlow.addColorStop(0.5, 'rgba(255, 106, 36, 0.16)');
+  waistGlow.addColorStop(1.0, 'rgba(138, 28, 12, 0)');
+  ctx.fillStyle = waistGlow;
+  ctx.fillRect(620, 146, 296, 220);
+
+  // Subtle glossy edge-to-edge top glass reflection sheen
+  const topSheen = ctx.createLinearGradient(0, 0, 0, H * 0.48);
+  topSheen.addColorStop(0.0, 'rgba(255, 220, 195, 0.08)');
+  topSheen.addColorStop(1.0, 'rgba(255, 220, 195, 0)');
+  ctx.fillStyle = topSheen;
+  ctx.fillRect(0, 0, W, H * 0.48);
+
+  cachedCrimsonOledBgCanvas = bg;
+
+  const liveCanvas = document.createElement('canvas');
+  liveCanvas.width = W;
+  liveCanvas.height = H;
+  cachedCrimsonOledCanvas = liveCanvas;
+
+  const tex = new THREE.CanvasTexture(liveCanvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   cachedCrimsonOledTex = tex;
+
+  updateCrimsonVisorOledClock(true);
   return tex;
 }
 

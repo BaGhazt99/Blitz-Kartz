@@ -483,6 +483,42 @@ body.orbit-dragging #game-canvas {
   gap: 2px;
   min-width: 0;
 }
+.chip-badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.chip-btn.legendary {
+  grid-column: 1 / -1;
+  padding: 5px 10px;
+  gap: 9px;
+}
+.chip-btn.legendary.chip-android {
+  background: linear-gradient(135deg, #b8f7d4 0%, #3ddc84 52%, #24b468 100%);
+  color: var(--ink);
+  box-shadow: 0 4px 0 var(--ink), 0 0 14px rgba(61, 220, 132, 0.45), inset 0 2px 0 #d8ffec;
+}
+.chip-btn.legendary.chip-android.locked {
+  background: linear-gradient(135deg, #7fb89a 0%, #3a9665 55%, #27734b 100%);
+  color: #10241a;
+}
+.chip-btn.legendary.chip-android .legendary-tag {
+  background: linear-gradient(90deg, #10241a, #1d4a34);
+  color: #7affb8;
+  border-color: #1a1a2e;
+}
+.chip-btn.legendary.chip-android .lock-price-tag {
+  background: rgba(16, 36, 26, 0.85);
+  border-color: #ffd426;
+  color: #ffe466;
+}
+.chip-btn.legendary.chip-android.active {
+  background: linear-gradient(135deg, #d8ffec 0%, #48eb91 52%, #2bc974 100%);
+  color: var(--ink);
+  outline: 3px solid #7affb8;
+  box-shadow: 0 4px 0 var(--ink), 0 0 18px rgba(61, 220, 132, 0.85);
+}
 .chip-label {
   font-size: 10px;
   line-height: 1.1;
@@ -2095,6 +2131,34 @@ body.touch-active .speed-pill {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+}
+.setting-music-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.music-toggle-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 2.5px solid var(--ink);
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  background: linear-gradient(180deg, #52f58f 0%, #1fd15a 100%);
+  color: var(--ink);
+  box-shadow: 0 2.5px 0 var(--ink);
+  transition: transform 0.07s, box-shadow 0.07s;
+}
+.music-toggle-pill.off {
+  background: linear-gradient(180deg, #ff5d74 0%, #d91e3a 100%);
+  color: #ffffff;
+}
+.music-toggle-pill:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
 }
 .setting-val {
   font-family: var(--font-display);

@@ -753,10 +753,10 @@ export class Arena {
       // Decorative trim border on top edge
       const trimH = 0.28;
       if (d.id === 'center') {
-        // Central platform hazard/neon collar
-        const trimGeo = new THREE.BoxGeometry(w + 0.35, trimH, depth + 0.35);
+        // Central platform hazard/neon collar lowered slightly so ramp top lips never clip
+        const trimGeo = new THREE.BoxGeometry(w + 0.24, 0.24, depth + 0.24);
         const trim = new THREE.Mesh(trimGeo, trimMat);
-        trim.position.set(cx, d.y - 0.16, cz);
+        trim.position.set(cx, d.y - 0.26, cz);
         this.group.add(trim);
 
         // Central star emblem disc
@@ -828,11 +828,23 @@ export class Arena {
 
   _buildRamps() {
     const t = this.theme;
+    // Scale cloned textures for ExtrudeGeometry world-unit UVs to avoid moire & preserve crisp tiling
+    const rampTopTex = this.deckTex.clone();
+    rampTopTex.needsUpdate = true;
+    rampTopTex.repeat.set(0.26, 0.26);
+    this._registerThemeTex(rampTopTex);
+
+    const rampSideTex = this.wallTex.clone();
+    rampSideTex.needsUpdate = true;
+    rampSideTex.repeat.set(0.22, 0.22);
+    this._registerThemeTex(rampSideTex);
+
     const rampMat = new THREE.MeshStandardMaterial({
-      map: this.deckTex,
+      map: rampTopTex,
       color: t.id === 'neon' ? 0x9fb2ff : 0xcdd6e6,
       roughness: 0.88,
       metalness: 0.05,
+      side: THREE.DoubleSide,
     });
     const trimMat = new THREE.MeshStandardMaterial({
       color: t.deckTrim,
@@ -842,13 +854,19 @@ export class Arena {
       emissiveIntensity: t.id === 'neon' ? 0.45 : 0,
     });
     const sideMat = new THREE.MeshStandardMaterial({
-      map: this.wallTex,
+      map: rampSideTex,
       color: t.id === 'neon' ? 0x6270b8 : 0xf4f7fc,
       roughness: 0.85,
       metalness: 0.04,
       side: THREE.DoubleSide,
     });
-    const boostMat = new THREE.MeshBasicMaterial({ map: this.boostTex });
+    const boostMat = new THREE.MeshBasicMaterial({
+      map: this.boostTex,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
 
     for (const r of this.ramps) {
       const w = r.xMax - r.xMin;
@@ -860,70 +878,87 @@ export class Arena {
       const isX = r.dir === '+x' || r.dir === '-x';
       const run = isX ? w : d;
       const width = isX ? d : w;
-      const len = Math.hypot(run, dy);
-      const angle = Math.atan2(dy, run);
 
-      // Clean tilted slab (low-poly, rock-solid visual matching math)
-      const geo = new THREE.BoxGeometry(width, 0.36, len);
-      const mesh = new THREE.Mesh(geo, rampMat);
-      mesh.position.set(cx, (r.yLow + r.yHigh) / 2 - 0.16, cz);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-
-      if (r.dir === '+z') {
-        mesh.rotation.x = -angle;
-      } else if (r.dir === '-z') {
-        mesh.rotation.x = angle;
-      } else if (r.dir === '+x') {
-        mesh.rotation.y = Math.PI / 2;
-        mesh.rotation.z = 0;
-        mesh.rotation.order = 'YXZ';
-        mesh.rotation.x = -angle;
-      } else if (r.dir === '-x') {
-        mesh.rotation.y = -Math.PI / 2;
-        mesh.rotation.order = 'YXZ';
-        mesh.rotation.x = -angle;
-      }
-      this.group.add(mesh);
-
-      // Side glowing trim strips
-      const stripGeo = new THREE.BoxGeometry(0.28, 0.45, len);
-      for (const side of [-1, 1]) {
-        const strip = new THREE.Mesh(stripGeo, trimMat);
-        strip.position.set(side * (width / 2 - 0.14), 0.12, 0);
-        mesh.add(strip);
-      }
-
-      // Solid low-poly wedge side walls underneath every ramp so tall sides/backs read clearly as solid walls
+      // Single solid, closed ExtrudeGeometry wedge per ramp (zero overlapping slab or back-wall boxes!)
+      const embedY = 0.15;
+      const runEff = r.connectedDeckId ? run - 0.04 : run;
+      const lipY = 0.02;
       const shape = new THREE.Shape();
-      shape.moveTo(0, 0);
-      shape.lineTo(run, 0);
-      shape.lineTo(run, Math.max(0.1, r.yHigh - r.yLow));
+      shape.moveTo(0, -embedY);
+      shape.lineTo(runEff, -embedY);
+      shape.lineTo(runEff, dy);
+      shape.lineTo(0, lipY);
       shape.closePath();
+
       const wedgeGeo = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false });
       wedgeGeo.translate(-run / 2, r.yLow, -width / 2);
-      const wedgeMesh = new THREE.Mesh(wedgeGeo, sideMat);
+      wedgeGeo.computeVertexNormals();
+      wedgeGeo.computeBoundingBox();
+      wedgeGeo.computeBoundingSphere();
+
+      // Group 0 = side triangular caps (sideMat); Group 1 = top driving slope, back & embedded bottom (rampMat)
+      const wedgeMesh = new THREE.Mesh(wedgeGeo, [sideMat, rampMat]);
       wedgeMesh.position.set(cx, 0, cz);
       wedgeMesh.castShadow = true;
       wedgeMesh.receiveShadow = true;
+      wedgeMesh.frustumCulled = false;
+      wedgeMesh.userData.isRampWedge = true;
+      wedgeMesh.userData.singleSolidRamp = true;
       if (r.dir === '+x') wedgeMesh.rotation.y = 0;
       else if (r.dir === '-x') wedgeMesh.rotation.y = Math.PI;
       else if (r.dir === '+z') wedgeMesh.rotation.y = -Math.PI / 2;
       else if (r.dir === '-z') wedgeMesh.rotation.y = Math.PI / 2;
       this.group.add(wedgeMesh);
 
-      // Boost pad strip directly on top of ramp
+      // Compute exact slope frame for non-coplanar side trim rails & normal-offset boost pad
+      const slopeDy = dy - lipY;
+      const slopeLen = Math.hypot(runEff, slopeDy);
+      const slopeAngle = Math.atan2(slopeDy, runEff);
+      let fwdX = 0;
+      let fwdZ = 0;
+      let yaw = 0;
+      if (r.dir === '+z') { fwdZ = 1; yaw = 0; }
+      else if (r.dir === '-z') { fwdZ = -1; yaw = Math.PI; }
+      else if (r.dir === '+x') { fwdX = 1; yaw = Math.PI / 2; }
+      else if (r.dir === '-x') { fwdX = -1; yaw = -Math.PI / 2; }
+
+      const midShift = (runEff - run) * 0.5;
+      const midX = cx + fwdX * midShift;
+      const midY = r.yLow + (lipY + dy) * 0.5;
+      const midZ = cz + fwdZ * midShift;
+
+      const slopeGroup = new THREE.Group();
+      slopeGroup.position.set(midX, midY, midZ);
+      slopeGroup.rotation.order = 'YXZ';
+      slopeGroup.rotation.y = yaw;
+      slopeGroup.rotation.x = -slopeAngle;
+      this.group.add(slopeGroup);
+
+      // Side glowing trim rails placed strictly outside the solid wedge walls (zero coplanar faces)
+      const stripGeo = new THREE.BoxGeometry(0.24, 0.3, slopeLen);
+      for (const side of [-1, 1]) {
+        const strip = new THREE.Mesh(stripGeo, trimMat);
+        strip.position.set(side * (width / 2 + 0.13), 0.08, 0);
+        strip.frustumCulled = false;
+        slopeGroup.add(strip);
+      }
+
+      // Striped boost pad offset a full +0.065 units strictly along the ramp's outward surface normal
       if (r.hasBoost) {
         const padW = Math.min(width * 0.62, 4.4);
-        const padL = len * 0.72;
+        const padL = slopeLen * 0.72;
         const padGeo = new THREE.PlaneGeometry(padW, padL);
+        padGeo.computeVertexNormals();
+        padGeo.computeBoundingBox();
+        padGeo.computeBoundingSphere();
         const pad = new THREE.Mesh(padGeo, boostMat);
         pad.rotation.x = -Math.PI / 2;
-        pad.position.set(0, 0.24, 0);
-        mesh.add(pad);
-
-        // Rotate texture orientation so chevrons scroll uphill
         pad.rotation.z = Math.PI;
+        pad.position.set(0, 0.065, 0);
+        pad.frustumCulled = false;
+        pad.userData.isRampBoost = true;
+        pad.userData.normalOffset = 0.065;
+        slopeGroup.add(pad);
 
         let dirX = 0;
         let dirZ = 0;
@@ -943,19 +978,6 @@ export class Arena {
           dirZ,
         });
       }
-
-      // Small solid underside support wall for jump ramps
-      if (r.isJump) {
-        const backGeo = isX
-          ? new THREE.BoxGeometry(0.8, r.yHigh, width)
-          : new THREE.BoxGeometry(width, r.yHigh, 0.8);
-        const back = new THREE.Mesh(backGeo, rampMat);
-        if (r.dir === '+z') back.position.set(cx, r.yHigh / 2, r.zMax - 0.4);
-        else if (r.dir === '-z') back.position.set(cx, r.yHigh / 2, r.zMin + 0.4);
-        else if (r.dir === '+x') back.position.set(r.xMax - 0.4, r.yHigh / 2, cz);
-        else if (r.dir === '-x') back.position.set(r.xMin + 0.4, r.yHigh / 2, cz);
-        this.group.add(back);
-      }
     }
 
     // 4 flat ground boost pads on outer corners for extra arcade speed!
@@ -969,7 +991,8 @@ export class Arena {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 7.6), boostMat);
       mesh.rotation.x = -Math.PI / 2;
       mesh.rotation.z = Math.atan2(p.dirX, p.dirZ) + Math.PI;
-      mesh.position.set(p.x, 0.05, p.z);
+      mesh.position.set(p.x, 0.065, p.z);
+      mesh.frustumCulled = false;
       this.group.add(mesh);
 
       const hw = p.dirX !== 0 ? 3.8 : 2.4;

@@ -33,6 +33,7 @@ import {
   getLoadoutSignature,
   getStarterUnlockedKeys,
   isItemUnlocked,
+  migrateLegacyShopKey,
   normalizeBotCount,
   normalizeGameMode,
   normalizeLoadout,
@@ -55,11 +56,11 @@ import {
   showBanner,
 } from './state.js';
 import { Arena } from './arena.js';
-import { Kart, resolveKartPair } from './kart.js';
+import { ANDROID_RADIUS, Kart, resolveKartPair } from './kart.js';
 import { ParticleSystem } from './particles.js';
 import { WeaponSystem } from './weapons.js';
 import { AIController } from './ai.js';
-import { SoundEngine } from './audio.js';
+import { HURRY_TEMPO_MULT, MUSIC_TRACKS, SoundEngine } from './audio.js';
 import { InputManager } from './input.js';
 import { UIController } from './ui.js';
 import { AuthService } from './auth.js';
@@ -68,6 +69,7 @@ import { MultiplayerManager } from './multiplayer.js';
 import { CTFManager } from './ctf.js';
 import { RaceManager, formatRaceTime } from './race.js';
 import { ensureThumbnails, getThumbnailCacheSize } from './thumbnails.js';
+import { getCrimsonVisorClockState, updateCrimsonVisorOledClock } from './materials.js';
 
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({
@@ -84,7 +86,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 420);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.6, 420);
 
 const state = createGameState();
 const arena = new Arena(scene);
@@ -93,7 +95,57 @@ const weapons = new WeaponSystem(scene);
 const ctf = new CTFManager(scene);
 const race = new RaceManager(arena.raceTrack);
 const ai = new AIController();
-const audio = new SoundEngine(state.playerConfig.muted, state.playerConfig.settings?.sfxVolume ?? 1.0);
+const audio = new SoundEngine(
+  state.playerConfig.muted,
+  state.playerConfig.settings?.sfxVolume ?? 1.0,
+  state.playerConfig.settings?.musicVolume ?? 0.75
+);
+
+// Clean user-interaction AudioContext unlock & auto-recovery (handles suspended/interrupted states)
+const recoverAudioOnInteraction = () => {
+  audio.unlock();
+};
+window.addEventListener('pointerdown', recoverAudioOnInteraction, { capture: true, passive: true });
+window.addEventListener('touchstart', recoverAudioOnInteraction, { capture: true, passive: true });
+window.addEventListener('keydown', recoverAudioOnInteraction, { capture: true, passive: true });
+window.addEventListener('click', recoverAudioOnInteraction, { capture: true, passive: true });
+
+// Automatically pause soundtrack & engine audio when tab is hidden, resume smoothly when visible
+document.addEventListener('visibilitychange', () => {
+  audio.setTabHidden(document.hidden);
+});
+window.addEventListener('pagehide', () => audio.setTabHidden(true));
+window.addEventListener('pageshow', () => audio.setTabHidden(document.hidden));
+
+function syncSoundtrack() {
+  if (state.phase === 'menu' || state.phase === 'lobby' || state.phase === 'podium') {
+    audio.setMusicTrack('garage');
+    audio.setMusicTempoBoost(false);
+    audio.setMusicDuck(1.0);
+    return;
+  }
+  // Free For All uses the exclusive 160 BPM "Arcade Boss Battle" rock/metal track;
+  // Capture Flag, Racing & Dev Sandbox use the active arena theme track ('sunny' | 'neon' | 'space').
+  const activeTrack = state.gameMode === 'ffa' && !state.devSandbox ? 'boss_ffa' : arena.themeId;
+  audio.setMusicTrack(activeTrack);
+  if (state.phase === 'paused') {
+    audio.setMusicDuck(0.45);
+    return;
+  }
+  audio.setMusicDuck(1.0);
+
+  let hurryUp = false;
+  if (state.phase === 'playing' && !state.devSandbox) {
+    if (race.active) {
+      const pRacer = race.getRacer(playerKart.id);
+      const curLap = pRacer?.lap || playerKart.raceLap || 1;
+      hurryUp = curLap >= RACE_LAPS && !playerKart.raceFinished;
+    } else {
+      hurryUp = (state.matchTime <= 30 && state.matchTime > 0) || Boolean(ctf.active && ctf.overtime);
+    }
+  }
+  audio.setMusicTempoBoost(hurryUp);
+}
 const auth = new AuthService();
 let devSessionUnlocked = false;
 
@@ -601,6 +653,8 @@ const mp = new MultiplayerManager(state, {
 });
 
 function beginCommonMatchStart() {
+  document.activeElement?.blur?.();
+  input.clearInputs();
   const isRace = state.gameMode === 'race';
   state.matchId += 1;
   state.matchTime = MATCH_DURATION;
@@ -630,6 +684,7 @@ function beginCommonMatchStart() {
   if (isRace) arena.raceTrack.setCountdownLightStage(3);
   weapons.clearAll();
   particles.clear();
+  audio.ensureTrackPlaying(true);
 }
 
 function startSoloMatch() {
@@ -765,6 +820,8 @@ function beginMultiplayerMatch(meta) {
 }
 
 async function startDevSandbox() {
+  document.activeElement?.blur?.();
+  input.clearInputs();
   audio.unlock();
   audio.playUiClick();
   ui.closeAllPopups();
@@ -799,6 +856,7 @@ async function startDevSandbox() {
   race.setActive(false);
   weapons.clearAll();
   particles.clear();
+  audio.ensureTrackPlaying(true);
 
   // Zero AI opponents (overrides Play tab bot count completely)
   removeAllNonPlayerKarts();
@@ -903,10 +961,13 @@ async function returnToMenu() {
 function togglePause() {
   if (state.phase === 'playing') {
     state.phase = 'paused';
+    input.clearInputs();
     audio.updateEngine(0, false, false, 0, false);
     input.updateTouchVisibility(false);
     ui.setPhase('paused');
   } else if (state.phase === 'paused') {
+    document.activeElement?.blur?.();
+    input.clearInputs();
     state.phase = 'playing';
     input.updateTouchVisibility(true);
     ui.setPhase('playing');
@@ -999,6 +1060,7 @@ async function toggleFullscreen() {
 }
 
 const input = new InputManager({
+  isGameplayActive: () => state.phase === 'playing' || state.phase === 'countdown',
   onFirstInteraction: () => audio.unlock(),
   onPauseToggle: () => togglePause(),
   onMuteToggle: () => toggleMute(),
@@ -1159,6 +1221,7 @@ const ui = new UIController(state, {
   onSettingsChange(settings) {
     state.playerConfig.settings = settings;
     persistActiveProfile(false);
+    audio.unlock();
     applySettings(settings);
   },
   onDevTrigger() {
@@ -1187,7 +1250,7 @@ const ui = new UIController(state, {
     audio.unlock();
     audio.playUnlock();
     particles.spawnConfetti(playerKart.x, playerKart.y + 3.2, playerKart.z, 22);
-    return `Unlocked all ${cfg.unlockedItems.length} customizations (incl. Prism Nova, Crimson Visor & Mint Breeze)!`;
+    return `Unlocked all ${cfg.unlockedItems.length} customizations (incl. Android, Prism Nova, Crimson Visor & Mint Breeze)!`;
   },
   onDevAddCoins(amount = 10000) {
     const cfg = state.playerConfig;
@@ -1247,8 +1310,9 @@ const ui = new UIController(state, {
 });
 
 function applySettings(settings) {
-  const s = settings || { sfxVolume: 1, graphicsQuality: 'high', touchSize: 'normal' };
+  const s = settings || { sfxVolume: 1, musicVolume: 0.75, graphicsQuality: 'high', touchSize: 'normal' };
   audio.setVolume(s.sfxVolume ?? 1);
+  audio.setMusicVolume(s.musicVolume ?? 0.75);
 
   const q = s.graphicsQuality || 'high';
   const shadowsOn = q !== 'low';
@@ -1519,6 +1583,8 @@ function tick(now) {
   fpsEstimate = fpsEstimate * 0.92 + (1 / Math.max(0.001, rawDt)) * 0.08;
 
   arena.update(dt);
+  syncSoundtrack();
+  updateCrimsonVisorOledClock();
 
   if (state.phase === 'menu' || state.phase === 'lobby') {
     playerKart.heading += dt * 0.42;
@@ -2149,9 +2215,22 @@ function runSelfTests() {
     kart: { skin: 'prism_nova', chassis: 'cyber', primaryColor: 'crimson', accentColor: 'white', wheels: 'standard', spoiler: 'gt', trail: 'cyan' },
   });
   const prismTexOk = Boolean(kPrism.primaryMat.map);
-  const prismDetailsOk = kPrism.skinDetailGroup.children.length >= 4;
+  const prismCamMod = kPrism.skinDetailGroup.children.find((ch) => ch.userData?.prismSquircle);
+  const prismDetailsOk =
+    kPrism.skinDetailGroup.children.length >= 4 &&
+    Boolean(prismCamMod) &&
+    prismCamMod.userData.lensCount === 3 &&
+    prismCamMod.userData.hasFlash === false &&
+    prismCamMod.userData.hasRaisedLines === true &&
+    prismCamMod.userData.hasRedDot === true &&
+    (prismCamMod.userData.lensNormalOffset || 0) >= 0.02;
   const prismFlameOk = [0xf8f6f2, 0xffd5c8, 0xffb8a8, 0xf29a9a].includes(kPrism.getBoostFlameColor());
-  const driverSculptedOk = Boolean(kPrism.driverUpperGroup) && kPrism.driverUpperGroup.children.length >= 16;
+  const driverSculptedOk =
+    Boolean(kPrism.driverUpperGroup) &&
+    Boolean(kPrism.standardTorsoGroup) &&
+    kPrism.standardTorsoGroup.children.length >= 16 &&
+    Boolean(kPrism.androidTorsoGroup) &&
+    kPrism.androidTorsoGroup.children.length >= 6;
   cleanup(kPrism);
 
   const kCrimson = mkDummy('tCrimson');
@@ -2160,7 +2239,29 @@ function runSelfTests() {
     kart: { skin: 'crimson_visor', chassis: 'classic', primaryColor: 'cobalt', accentColor: 'white', wheels: 'standard', spoiler: 'classic', trail: 'cyan' },
   });
   const crimsonTexOk = Boolean(kCrimson.primaryMat.map);
-  const crimsonDetailsOk = kCrimson.skinDetailGroup.children.length >= 5;
+  const crimsonVisorMod = kCrimson.skinDetailGroup.children.find((ch) => ch.userData?.crimsonFullscreenVisor);
+  const clockSnap = getCrimsonVisorClockState();
+  const nowRef = new Date();
+  const expHourAng = ((nowRef.getHours() % 12) + nowRef.getMinutes() / 60) * ((Math.PI * 2) / 12) - Math.PI / 2;
+  const expMinAng = (nowRef.getMinutes() + nowRef.getSeconds() / 60) * ((Math.PI * 2) / 60) - Math.PI / 2;
+  const angleDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  const crimsonClockOk =
+    clockSnap.hasTexture &&
+    clockSnap.drawCount >= 1 &&
+    clockSnap.pivotX === 572 &&
+    clockSnap.pivotY === 256 &&
+    angleDiff(clockSnap.hourAngle, expHourAng) < 0.02 &&
+    angleDiff(clockSnap.minAngle, expMinAng) < 0.05;
+  const crimsonDetailsOk =
+    kCrimson.skinDetailGroup.children.length >= 5 &&
+    Boolean(crimsonVisorMod) &&
+    crimsonVisorMod.userData.fullscreenOled === true &&
+    crimsonVisorMod.userData.hasYellowBorder === false &&
+    crimsonVisorMod.userData.lensCount === 2 &&
+    crimsonVisorMod.userData.hasPeriscope === true &&
+    crimsonVisorMod.userData.hasBlueRings === false &&
+    (crimsonVisorMod.userData.lensNormalOffset || 0) >= 0.025 &&
+    crimsonClockOk;
   const crimsonFlameOk = [0xff243b, 0xff5a14, 0xff9f1c, 0xffd04d].includes(kCrimson.getBoostFlameColor());
   cleanup(kCrimson);
 
@@ -2170,7 +2271,12 @@ function runSelfTests() {
     kart: { skin: 'mint_breeze', chassis: 'classic', primaryColor: 'crimson', accentColor: 'white', wheels: 'standard', spoiler: 'classic', trail: 'cyan' },
   });
   const mintTexOk = Boolean(kMint.primaryMat.map);
-  const mintDetailsOk = kMint.skinDetailGroup.children.length >= 7;
+  const mintPillMod = kMint.skinDetailGroup.children.find((ch) => ch.userData?.mintCameraPill);
+  const mintDetailsOk =
+    kMint.skinDetailGroup.children.length >= 7 &&
+    Boolean(mintPillMod) &&
+    mintPillMod.userData.lensCount === 3 &&
+    mintPillMod.userData.hasFlash === false;
   const mintFlameOk = [0x7fffd4, 0x7ee8c8, 0xffffff, 0xb8ffee].includes(kMint.getBoostFlameColor());
   cleanup(kMint);
 
@@ -2498,6 +2604,300 @@ function runSelfTests() {
     garageFxCleared,
     `shieldVis=${playerKart.shieldMesh.visible}, timersZero=${playerKart.shieldTimer === 0 && playerKart.invulnTimer === 0 && playerKart.boostTimer === 0}`);
 
+  // 26. Dynamic procedural Web Audio soundtrack (5 tracks incl. 160 BPM FFA Boss Battle, +12% tempo, volume & tab pause)
+  const expectedTracks = ['garage', 'sunny', 'neon', 'space', 'boss_ffa'];
+  const allTracksDefined = expectedTracks.every((id) => {
+    const tr = MUSIC_TRACKS[id];
+    const hasMelody = Array.isArray(tr?.lead) || Array.isArray(tr?.guitarLead);
+    return tr && tr.steps >= 64 && tr.bpm >= 100 && Array.isArray(tr.kick) && Array.isArray(tr.bass) && hasMelody;
+  });
+  const bossTrack = MUSIC_TRACKS.boss_ffa;
+  const bossArraysOk = Boolean(
+    bossTrack &&
+    ['kick', 'snare', 'hat', 'crash', 'tom', 'bass', 'guitarRiff', 'guitarLead', 'guitarHarmony', 'arp'].every(
+      (k) => Array.isArray(bossTrack[k]) && bossTrack[k].length === 896
+    )
+  );
+  const bossSectionsOk = Boolean(
+    bossTrack?.sections?.length === 5 &&
+    bossTrack.sections.reduce((sum, s) => sum + s.bars, 0) === 56
+  );
+  const hasHarmony = bossTrack?.guitarHarmony?.some((n) => n > 0);
+  const hasCrash = bossTrack?.crash?.some((n) => n > 0);
+  const hasTom = bossTrack?.tom?.some((n) => n > 0);
+  const breakdownRests = bossTrack?.guitarRiff?.slice(32 * 16, 40 * 16).filter((n) => n === 0).length || 0;
+  const a1Riff = bossTrack?.guitarRiff?.slice(0, 64).join(',');
+  const a2Riff = bossTrack?.guitarRiff?.slice(64, 128).join(',');
+  const fillsAll4thOk = [3, 7, 11, 15, 19, 23, 27, 31, 35, 39, 43, 47, 51, 55].every((bar) => {
+    const off = bar * 16 + 8;
+    let tomHits = 0;
+    let snareHits = 0;
+    for (let s = 0; s < 8; s++) {
+      if (bossTrack.tom[off + s] > 0) tomHits += 1;
+      if (bossTrack.snare[off + s] > 0) snareHits += 1;
+    }
+    return tomHits + snareHits >= 2;
+  });
+  const bossSpecOk = Boolean(
+    bossTrack &&
+    bossTrack.bpm === 160 &&
+    bossTrack.bars === 56 &&
+    bossTrack.steps === 896 &&
+    bossArraysOk &&
+    bossSectionsOk &&
+    hasHarmony &&
+    hasCrash &&
+    hasTom &&
+    breakdownRests >= 50 &&
+    a1Riff !== a2Riff &&
+    fillsAll4thOk
+  );
+  const distinctBpms = new Set(expectedTracks.map((id) => MUSIC_TRACKS[id].bpm)).size === 5;
+  const savedTrack = audio.currentTrackId;
+  const savedHurry = audio.musicHurry;
+  const savedMVol = audio.musicVolume;
+  const savedHidden = audio.tabHidden;
+  audio.setMusicTrack('boss_ffa');
+  audio.setMusicTempoBoost(false);
+  const normalBpm = audio.getEffectiveBpm();
+  audio.setMusicTempoBoost(true);
+  const hurryBpm = audio.getEffectiveBpm();
+  const tempoBoostOk = Math.abs(hurryBpm / normalBpm - HURRY_TEMPO_MULT) < 0.005;
+  audio.setMusicVolume(0.5);
+  const musicVolOk = Math.abs(audio.musicVolume - 0.5) < 0.001;
+  audio.setTabHidden(true);
+  const tabPauseOk = audio.tabHidden === true && audio.schedulerTimer === null;
+  audio.setTabHidden(savedHidden);
+  audio.setMusicVolume(savedMVol);
+  audio.setMusicTrack(savedTrack);
+  audio.setMusicTempoBoost(savedHurry);
+  const musicUiOk = Boolean(document.getElementById('input-music-vol')) && Boolean(document.getElementById('btn-music-toggle'));
+  check('Procedural soundtrack (5 tracks incl. 56-bar FFA Boss Battle, +12% tempo, tab pause)',
+    allTracksDefined && bossSpecOk && distinctBpms && tempoBoostOk && musicVolOk && tabPauseOk && musicUiOk,
+    `tracks=5:${allTracksDefined && distinctBpms}, boss56=${bossSpecOk}, rests=${breakdownRests}, fills=${fillsAll4thOk}, bpm=${normalBpm}->${hurryBpm}`);
+
+  // 27. Spacebar focus blur, quick-tap & hold firing for all 6 power-ups (incl. Minigun)
+  const prevPhaseForFire = state.phase;
+  const prevPlayerPos = { x: playerKart.x, y: playerKart.y, z: playerKart.z, h: playerKart.heading };
+  state.phase = 'playing';
+  playerKart.resetForMatch({ x: 0, y: 0, z: 20, heading: Math.PI });
+  // Simulate a UI button still holding focus when Spacebar is pressed during an active match
+  document.getElementById('btn-play')?.focus();
+  let allSixFiredOk = true;
+  let minigunBurstOk = false;
+  for (const wId of ['minigun', 'rockets', 'spread', 'mines', 'shield', 'nitro']) {
+    weapons.grantWeaponImmediate(playerKart, wId);
+    const startAmmo = playerKart.ammo;
+    // Test quick tap (keydown + keyup before sample()) using e.code === 'Space' / e.key === ' '
+    input.clearInputs();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true, cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ', bubbles: true, cancelable: true }));
+    const tapSample = input.sample();
+    const firedTap = tapSample.fire && weapons.fireWeapon(playerKart, state.karts, arena, particles, null);
+    if (!firedTap || playerKart.ammo !== startAmmo - 1) allSixFiredOk = false;
+
+    // Test holding Spacebar for rapid-fire Minigun bursts
+    if (wId === 'minigun') {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true, cancelable: true }));
+      let extraShots = 0;
+      for (let f = 0; f < 10; f++) {
+        playerKart.fireCooldown = Math.max(0, playerKart.fireCooldown - 0.04);
+        const holdSample = input.sample();
+        if (holdSample.fire && weapons.fireWeapon(playerKart, state.karts, arena, particles, null)) {
+          extraShots += 1;
+        }
+      }
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ', bubbles: true, cancelable: true }));
+      minigunBurstOk = extraShots >= 3 && playerKart.ammo === startAmmo - 1 - extraShots;
+    }
+  }
+  const focusBlurredOk = document.activeElement !== document.getElementById('btn-play');
+  weapons.clearAll();
+  input.clearInputs();
+  state.phase = prevPhaseForFire;
+  playerKart.x = prevPlayerPos.x; playerKart.y = prevPlayerPos.y; playerKart.z = prevPlayerPos.z; playerKart.heading = prevPlayerPos.h;
+  placeMenuShowcaseKart();
+  check('Spacebar focus blur, tap/hold firing & Minigun burst (all 6 items)',
+    allSixFiredOk && minigunBurstOk && focusBlurredOk,
+    `all6=${allSixFiredOk}, minigunBurst=${minigunBurstOk}, blurred=${focusBlurredOk}`);
+
+  // 28. Web Audio resilience: limiter, onstatechange recovery, NaN/zero-ramp immunity, clean unmute restart & node cleanup
+  const prevAudioMuted = audio.muted;
+  const prevSfxVol = audio.volume;
+  const prevMusicVol = audio.musicVolume;
+  const prevTrack = audio.currentTrackId;
+  audio.unlock();
+  let audioSafeOk = true;
+  try {
+    // Hammer all AudioParam paths with NaN / 0 / negative values to confirm zero throws & zero NaN bus poisoning
+    audio.setMuted(false);
+    audio.setVolume(NaN);
+    audio.setMusicVolume(NaN);
+    audio.setMusicDuck(NaN);
+    audio.updateEngine(NaN, true, true, NaN, true);
+    audio.playExplosion(NaN);
+    audio._tone(0, NaN, 0, 'sine', 0, NaN);
+    audio._noiseBurst(0, NaN, NaN, 0, NaN);
+    audio._mKick(NaN, 0);
+    audio._mSnare(NaN, 0, false);
+    audio._mHat(NaN, false, 0);
+    audio._mSynth(0, NaN, 0, { vol: 0, cutoff: 0, cutoffPeak: NaN });
+    audio._mPad(NaN, NaN, 0, { vol: 0 });
+    audio._mGuitarChord(NaN, NaN, 0, 0, true);
+    audio._mGuitarLead(NaN, NaN, 0, 0);
+    audio._mGuitarHarmony(NaN, NaN, 0, 0);
+    audio._mTom(NaN, 1, 0);
+    audio._mCrash(NaN, 0);
+  } catch {
+    audioSafeOk = false;
+  }
+  const finiteBusOk =
+    Number.isFinite(audio.volume) &&
+    Number.isFinite(audio.musicVolume) &&
+    Number.isFinite(audio.musicDuck) &&
+    (!audio.masterMuteGain || Number.isFinite(audio.masterMuteGain.gain.value)) &&
+    (!audio.masterGain || Number.isFinite(audio.masterGain.gain.value)) &&
+    (!audio.musicGain || Number.isFinite(audio.musicGain.gain.value)) &&
+    (!audio.engineGain || Number.isFinite(audio.engineGain.gain.value));
+
+  // Verify Mute -> Unmute safely stops and restarts a single scheduler loop with fresh clock
+  audio.setVolume(prevSfxVol);
+  audio.setMusicVolume(Math.max(0.5, prevMusicVol));
+  audio.setMuted(true);
+  const stoppedOnMute = audio.schedulerTimer === null;
+  audio.setMuted(false);
+  const timerAfterUnmute1 = audio.schedulerTimer;
+  audio.ensureTrackPlaying(true);
+  const timerAfterRestart = audio.schedulerTimer;
+  const singleLoopOk = stoppedOnMute && timerAfterUnmute1 !== null && timerAfterRestart !== null && timerAfterRestart !== timerAfterUnmute1;
+
+  // Verify Tab Hide -> Return resets stale nextNoteTime so notes never stall or burst-fire
+  audio.setTabHidden(true);
+  audio.nextNoteTime = -999;
+  audio.setTabHidden(false);
+  const clockRecoveredOk = !audio.ctx || (Number.isFinite(audio.nextNoteTime) && audio.nextNoteTime >= audio.ctx.currentTime);
+
+  const diag = audio.getDiagnostics();
+  const limiterHookOk = !audio.ctx || (diag.hasLimiter && diag.hasStateChangeHook);
+
+  // Restore original audio preferences
+  audio.setMusicTrack(prevTrack);
+  audio.setVolume(prevSfxVol);
+  audio.setMusicVolume(prevMusicVol);
+  audio.setMuted(prevAudioMuted);
+
+  check('Web Audio resilience: limiter, onstatechange, NaN/zero guard & unmute recovery',
+    audioSafeOk && finiteBusOk && singleLoopOk && clockRecoveredOk && limiterHookOk,
+    `safe=${audioSafeOk}, finite=${finiteBusOk}, singleLoop=${singleLoopOk}, clock=${clockRecoveredOk}, limiter=${limiterHookOk}`);
+
+  // 29. Legendary Character "Android" (shop, migration, 3D thumb, antennae wobble, crown nesting & UI)
+  const androidDef = CHARACTER_STYLES.find((s) => s.id === 'android');
+  const androidKey = shopItemKey('charStyle', 'android');
+  const androidInAll = getAllShopItemKeys().includes(androidKey);
+  const androidNotStarter = !getStarterUnlockedKeys().includes(androidKey);
+  const legacyMigratedOk =
+    migrateLegacyShopKey('charStyle:droid_bot') === 'charStyle:android' &&
+    normalizeLoadout({ character: { style: 'droid_bot' } }).character.style === 'android';
+  const androidShopOk = Boolean(
+    androidDef &&
+    androidDef.label === 'Android' &&
+    androidDef.tier === 'LEGENDARY' &&
+    androidDef.price === 2600 &&
+    androidInAll &&
+    androidNotStarter &&
+    legacyMigratedOk &&
+    !isItemUnlocked({ unlockedItems: getStarterUnlockedKeys() }, 'charStyle', 'android') &&
+    isItemUnlocked({ unlockedItems: getAllShopItemKeys() }, 'charStyle', 'android')
+  );
+  const prevLoadoutForAndroid = normalizeLoadout(playerKart.loadout);
+  const androidTestLoadout = normalizeLoadout({ character: { style: 'android', hat: 'crown' } });
+  playerKart.setLoadout(androidTestLoadout);
+  const androidMeshOk = Boolean(
+    playerKart.androidTorsoGroup?.visible === true &&
+    playerKart.standardTorsoGroup?.visible === false &&
+    playerKart.headSphere?.visible === false &&
+    playerKart.androidAntennaPivots?.length === 2
+  );
+  const crownOffsetOk = Boolean(
+    ANDROID_RADIUS === 0.44 &&
+    Math.abs(playerKart.hatAnchor.position.y - (-0.04)) < 0.001 &&
+    Math.abs(playerKart.hatAnchor.scale.x - 0.82) < 0.001
+  );
+  const antBefore = playerKart.androidAntennaPivots.map((p) => p.rotation.z);
+  const prevSpdForAnt = playerKart.speed;
+  const prevBoostForAnt = playerKart.boostTimer;
+  playerKart.speed = 34;
+  playerKart.boostTimer = 1.0;
+  for (let i = 0; i < 6; i++) playerKart.updateVisuals(0.05, 0.35, 3.46);
+  const antAfter = playerKart.androidAntennaPivots.map((p) => p.rotation.z);
+  const antMovedOk = antAfter.some((val, idx) => Math.abs(val - antBefore[idx]) > 0.02);
+  playerKart.speed = prevSpdForAnt;
+  playerKart.boostTimer = prevBoostForAnt;
+  playerKart.setLoadout(prevLoadoutForAndroid);
+  placeMenuShowcaseKart();
+
+  const androidCard = document.querySelector('#char-style-grid .chip-android.legendary');
+  const androidThumbSrc = androidCard?.querySelector('img.thumb-3d')?.getAttribute('src') || '';
+  const androidUiOk = Boolean(
+    androidCard &&
+    androidCard.querySelector('.chip-label')?.textContent === 'Android' &&
+    androidCard.querySelector('.legendary-tag')?.textContent === 'LEGENDARY' &&
+    androidThumbSrc.startsWith('data:image/png') &&
+    !/droid\s*bot/i.test(androidCard.innerText || '') &&
+    !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(androidCard.innerText || '')
+  );
+
+  check('Legendary Android character (shop, migration, 3D thumb, antennae & hat)',
+    androidShopOk && androidMeshOk && crownOffsetOk && antMovedOk && androidUiOk,
+    `shop=${androidShopOk}, mesh=${androidMeshOk}, hat=${crownOffsetOk}, antWobble=${antMovedOk}, ui=${androidUiOk}`);
+
+  // 30. Arena ramp single solid wedge mesh, +0.065 boost normal offset & camera near >= 0.5
+  let rampWedgeCount = 0;
+  let rampSlabCount = 0;
+  let rampBoostCount = 0;
+  let rampWedgeOk = true;
+  let rampBoostOk = true;
+  arena.group.traverse((obj) => {
+    if (!obj.isMesh) return;
+    if (obj.userData?.isRampWedge) {
+      rampWedgeCount += 1;
+      const g = obj.geometry;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const allDoubleSide = mats.every((m) => m?.side === THREE.DoubleSide);
+      if (
+        obj.userData.singleSolidRamp !== true ||
+        obj.frustumCulled !== false ||
+        !allDoubleSide ||
+        !g?.boundingBox ||
+        !g?.boundingSphere ||
+        !g?.attributes?.normal
+      ) {
+        rampWedgeOk = false;
+      }
+    } else if (obj.userData?.isRampSlab) {
+      rampSlabCount += 1;
+    } else if (obj.userData?.isRampBoost) {
+      rampBoostCount += 1;
+      if (
+        obj.frustumCulled !== false ||
+        obj.material?.polygonOffset !== true ||
+        (obj.userData.normalOffset || 0) < 0.06 ||
+        obj.position.y < 0.06
+      ) {
+        rampBoostOk = false;
+      }
+    }
+  });
+  const camNearOk = camera.near >= 0.5;
+  check('Arena ramp single solid wedge, +0.065 boost offset & cam near>=0.5',
+    rampWedgeCount === arena.ramps.length &&
+    rampSlabCount === 0 &&
+    rampBoostCount >= 8 &&
+    rampWedgeOk &&
+    rampBoostOk &&
+    camNearOk,
+    `wedges=${rampWedgeCount}:${rampWedgeOk}, dupSlabs=${rampSlabCount}, boosts=${rampBoostCount}:${rampBoostOk}, near=${camera.near}`);
+
   const allPass = results.every((r) => r.pass);
   const box = document.createElement('div');
   box.id = 'selftest-report';
@@ -2553,6 +2953,7 @@ window.__BLITZ_DEBUG__ = {
   },
   endMatchNow: () => finishMatch(true),
   getFps: () => Math.round(fpsEstimate),
+  getCrimsonClockState: () => getCrimsonVisorClockState(),
   getMenuOrbit: () => ({
     angle: Number(menuOrbitAngle.toFixed(3)),
     pitch: Number(menuOrbitPitch.toFixed(3)),

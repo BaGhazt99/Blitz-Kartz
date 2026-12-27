@@ -37,6 +37,7 @@ const DEV_BIND_KEY = 'blitz_kartz_dev_accounts_v1';
 
 const DEFAULT_SETTINGS = {
   sfxVolume: 1.0, // 0..1
+  musicVolume: 0.75, // 0..1
   graphicsQuality: 'high', // 'low' | 'medium' | 'high'
   touchSize: 'normal', // 'small' | 'normal' | 'large'
 };
@@ -55,6 +56,7 @@ function loadDevicePrefs() {
       forceTouchUI: Boolean(p.forceTouchUI),
       settings: {
         sfxVolume: Number.isFinite(Number(sIn.sfxVolume)) ? Math.max(0, Math.min(1, Number(sIn.sfxVolume))) : 1.0,
+        musicVolume: Number.isFinite(Number(sIn.musicVolume)) ? Math.max(0, Math.min(1, Number(sIn.musicVolume))) : 0.75,
         graphicsQuality: ['low', 'medium', 'high'].includes(sIn.graphicsQuality) ? sIn.graphicsQuality : 'high',
         touchSize: ['small', 'normal', 'large'].includes(sIn.touchSize) ? sIn.touchSize : 'normal',
       },
@@ -96,6 +98,7 @@ export function createFreshGuestProfile(preservePrefsFrom = null) {
     isDevAccount: false,
     settings: {
       sfxVolume: Number.isFinite(Number(sIn.sfxVolume)) ? Math.max(0, Math.min(1, Number(sIn.sfxVolume))) : 1.0,
+      musicVolume: Number.isFinite(Number(sIn.musicVolume)) ? Math.max(0, Math.min(1, Number(sIn.musicVolume))) : 0.75,
       graphicsQuality: ['low', 'medium', 'high'].includes(sIn.graphicsQuality) ? sIn.graphicsQuality : 'high',
       touchSize: ['small', 'normal', 'large'].includes(sIn.touchSize) ? sIn.touchSize : 'normal',
     },
@@ -228,6 +231,7 @@ export function loadGuestConfig(preservePrefsFrom = null) {
     const sIn = prefs.settings || parsed.settings || {};
     const settings = {
       sfxVolume: Number.isFinite(Number(sIn.sfxVolume)) ? Math.max(0, Math.min(1, Number(sIn.sfxVolume))) : 1.0,
+      musicVolume: Number.isFinite(Number(sIn.musicVolume)) ? Math.max(0, Math.min(1, Number(sIn.musicVolume))) : 0.75,
       graphicsQuality: ['low', 'medium', 'high'].includes(sIn.graphicsQuality) ? sIn.graphicsQuality : 'high',
       touchSize: ['small', 'normal', 'large'].includes(sIn.touchSize) ? sIn.touchSize : 'normal',
     };

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import {
   APP_VERSION,
+  ARENA_THEMES,
   BOT_NAMES,
   BOOST_TRAILS,
   CHARACTER_STYLES,
@@ -637,6 +638,7 @@ function beginCommonMatchStart() {
 function startSoloMatch() {
   audio.unlock();
   audio.playUiClick();
+  state.devSandbox = false;
   state.mode = 'solo';
   state.gameMode = normalizeGameMode(state.playerConfig.gameMode);
   playerKart.id = 'player';
@@ -686,6 +688,7 @@ function startSoloMatch() {
 
 function beginMultiplayerMatch(meta) {
   audio.unlock();
+  state.devSandbox = false;
   state.mode = 'multiplayer';
   state.gameMode = normalizeGameMode(meta.gameMode);
   playerKart.id = mp.myId;
@@ -764,6 +767,55 @@ function beginMultiplayerMatch(meta) {
   audio.playCountdown(false);
 }
 
+async function startDevSandbox() {
+  audio.unlock();
+  audio.playUiClick();
+  ui.closeAllPopups();
+  if (state.mp.inRoom) {
+    await mp.leaveRoom(true);
+  }
+  state.devSandbox = true;
+  state.mode = 'solo';
+  state.gameMode = 'ffa';
+  state.matchTime = MATCH_DURATION;
+  state.killFeed = [];
+  state.banner = null;
+  state.lastMatchReward = null;
+  state.ctfWinner = null;
+  state.ctfFinalScores = null;
+  state.hitmarkerTimer = 0;
+  state.damageVignette = 0;
+  state.shakeTrauma = 0;
+
+  playerKart.id = 'player';
+  playerKart.name = (state.playerConfig.nickname || 'PLAYER').trim() || 'PLAYER';
+  playerKart.level = computeLevelFromXp(state.playerConfig.xp).level;
+  playerKart.setTeam(null);
+  playerKart.setLoadout(normalizeLoadout(state.playerConfig, state.playerConfig.colorId, state.playerConfig.hatId));
+
+  // Switch arena temporarily to Neon Rooftop + empty Sandbox layout without altering saved playerConfig.theme
+  arena.setTheme('neon');
+  arena.setLayoutMode('sandbox');
+  arena.setGarageTurntableVisible(false);
+  arena.hidePodium();
+  ctf.setActive(false);
+  race.setActive(false);
+  weapons.clearAll();
+  particles.clear();
+
+  // Zero AI opponents (overrides Play tab bot count completely)
+  removeAllNonPlayerKarts();
+  playerKart.resetForMatch({ x: 0, y: 0, z: 18, heading: Math.PI });
+
+  snapCameraBehindPlayer();
+  state.phase = 'playing';
+  ui.setPhase('playing');
+  input.updateTouchVisibility(true);
+  document.body.classList.toggle('touch-active', input.isTouchDevice || input.forceTouchUI);
+  showBanner(state, 'NEON SANDBOX', 'DEV FREE-ROAM · 0 BOTS · NO OBSTACLES', '#00f0ff', 1.9);
+  ui.updateHUD(arena, camera, weapons, 0.016, null, null);
+}
+
 function snapCameraBehindPlayer() {
   cancelMenuOrbitDrag();
   canvas.classList.remove('orbit-ready');
@@ -776,7 +828,7 @@ function snapCameraBehindPlayer() {
 }
 
 function finishMatch(broadcast = true) {
-  if (state.phase === 'podium') return;
+  if (state.devSandbox || state.phase === 'podium') return;
   state.phase = 'podium';
   state.matchTime = 0;
   input.updateTouchVisibility(false);
@@ -830,6 +882,8 @@ async function returnToMenu() {
   if (state.mp.inRoom) {
     await mp.leaveRoom(true);
   }
+  const wasSandbox = state.devSandbox;
+  state.devSandbox = false;
   state.phase = 'menu';
   state.mode = 'solo';
   playerKart.id = 'player';
@@ -840,6 +894,10 @@ async function returnToMenu() {
   particles.clear();
   arena.hidePodium();
   removeAllNonPlayerKarts();
+  if (wasSandbox) {
+    state.theme = normalizeThemeId(state.playerConfig.theme);
+    arena.setTheme(state.theme);
+  }
   placeMenuShowcaseKart();
   ui.setPhase('menu');
 }
@@ -1163,6 +1221,7 @@ const ui = new UIController(state, {
     audio.playUiClick();
     return 'Shop reset to starter items only (Test Shop mode).';
   },
+  onDevLaunchSandbox: startDevSandbox,
   onDevToggleBindAccount() {
     if (state.auth.mode !== 'google' || !state.auth.uid) {
       return { ok: false, message: 'Sign in with Google first to bind Dev Access to your account.' };
@@ -1517,7 +1576,7 @@ function tick(now) {
     particles.update(dt);
     ui.updateHUD(arena, camera, weapons, dt, ctf, race);
   } else if (state.phase === 'playing') {
-    if (!race.active && (!state.mp.inRoom || mp.isHost)) {
+    if (!state.devSandbox && !race.active && (!state.mp.inRoom || mp.isHost)) {
       if (!(ctf.active && ctf.overtime)) {
         state.matchTime -= dt;
         if (state.matchTime <= 0) {
@@ -2349,6 +2408,50 @@ function runSelfTests() {
   check('Racing 3-lap circuit, anti-skip checkpoints & AI',
     antiSkipOk && lapAdvanceCount === 2 && finishedRace && railClampOk && aiRaceOk && raceBtnOk,
     `antiSkip=${antiSkipOk}, laps=${lapAdvanceCount + 1}, finish=${finishedRace}, rail=${railClampOk}, ai=${aiRaceOk}`);
+
+  // 24. Dev-Only "Neon Sandbox" empty test map (hidden from public themes, 0 bots, 0 obstacles, stats protected)
+  const publicThemesOnly = [...document.querySelectorAll('#theme-grid button')].every((b) => b.dataset.theme !== 'sandbox') &&
+    !Object.prototype.hasOwnProperty.call(ARENA_THEMES, 'sandbox');
+  const devBtnPresent = Boolean(document.querySelector('#dev-menu-modal #btn-dev-neon-sandbox'));
+  const statsBefore = {
+    mp: state.playerConfig.totalMatches,
+    wins: state.playerConfig.wins,
+    kos: state.playerConfig.totalKOs,
+    coins: state.playerConfig.coins,
+    savedTheme: state.playerConfig.theme,
+  };
+  startDevSandbox();
+  const sbModeOk = state.devSandbox && state.phase === 'playing' && arena.layoutMode === 'sandbox' && arena.themeId === 'neon';
+  const sbZeroBotsOk = state.karts.length === 1 && state.karts[0].isPlayer;
+  const sbZeroObsOk = arena.solids.length === 0 && arena.crates.length === 0 && arena.itemBoxes.length === 0 && arena.boostPads.length === 0;
+  const sbFlatFloorOk = arena.sampleSurface(0, 0, 0).groundY === 0 && arena.sampleSurface(-31, -30, 0).groundY === 0;
+  const kWall = mkDummy('tSbWall');
+  kWall.resetForMatch({ x: 75, y: 0, z: 0, heading: Math.PI / 2 });
+  arena.resolveKartCollisions(kWall, null, null);
+  const sbPerimeterOk = kWall.x <= 63 - kWall.radius + 0.05;
+  cleanup(kWall);
+  const sbHudOk = !document.getElementById('hud-sandbox-bar')?.classList.contains('hidden') &&
+    document.getElementById('hud-timer')?.classList.contains('hidden');
+  finishMatch(false); // Must be blocked in Dev Sandbox so stats/coins never change!
+  const sbStatsProtected =
+    state.phase === 'playing' &&
+    state.playerConfig.totalMatches === statsBefore.mp &&
+    state.playerConfig.wins === statsBefore.wins &&
+    state.playerConfig.totalKOs === statsBefore.kos &&
+    state.playerConfig.coins === statsBefore.coins &&
+    state.playerConfig.theme === statsBefore.savedTheme;
+  // Cleanly restore Garage menu state after sandbox self-test
+  state.devSandbox = false;
+  state.phase = 'menu';
+  state.theme = normalizeThemeId(statsBefore.savedTheme);
+  arena.setTheme(state.theme);
+  placeMenuShowcaseKart();
+  ui.setPhase('menu');
+  input.updateTouchVisibility(false);
+  document.body.classList.remove('touch-active');
+  check('Dev-only Neon Sandbox (0 bots, 0 obstacles, stats safe)',
+    publicThemesOnly && devBtnPresent && sbModeOk && sbZeroBotsOk && sbZeroObsOk && sbFlatFloorOk && sbPerimeterOk && sbHudOk && sbStatsProtected,
+    `hidden=${publicThemesOnly && devBtnPresent}, mode=${sbModeOk}, bots=0:${sbZeroBotsOk}, obs=0:${sbZeroObsOk && sbFlatFloorOk}, wall=${sbPerimeterOk}, hud=${sbHudOk}, statsSafe=${sbStatsProtected}`);
 
   const allPass = results.every((r) => r.pass);
   const box = document.createElement('div');

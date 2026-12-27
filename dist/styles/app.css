@@ -883,6 +883,16 @@ body.orbit-dragging #game-canvas {
   background: linear-gradient(180deg, #52f58f 0%, #1fd15a 65%, #16a34a 100%);
   color: var(--ink);
 }
+.btn-neon-sandbox {
+  background: linear-gradient(135deg, #24e8ff 0%, #7c3aed 56%, #ff2bd6 100%);
+  color: #ffffff;
+  text-shadow: 0 2px 0 var(--ink);
+  box-shadow: 0 5px 0 var(--ink), 0 0 16px rgba(0, 240, 255, 0.36), inset 0 2.5px 0 rgba(255, 255, 255, 0.38);
+}
+.btn-neon-sandbox:active {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 var(--ink);
+}
 .btn-danger {
   background: linear-gradient(180deg, #ff5d74 0%, #d91e3a 100%);
   color: #ffffff;
@@ -1018,6 +1028,47 @@ body.orbit-dragging #game-canvas {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.hud-sandbox-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+.sandbox-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #1b1644 0%, #2a185e 100%);
+  border: 3px solid #00f0ff;
+  color: #67f8ff;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  box-shadow: 0 4px 0 var(--ink), 0 0 14px rgba(0, 240, 255, 0.45);
+  text-shadow: 0 2px 0 var(--ink);
+}
+.btn-sandbox-exit {
+  padding: 5px 13px;
+  border-radius: 999px;
+  border: 3px solid var(--ink);
+  background: linear-gradient(180deg, #ffe24a 0%, #ffad0a 100%);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  box-shadow: 0 4px 0 var(--ink), inset 0 2px 0 rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  transition: transform 0.07s, box-shadow 0.07s;
+}
+.btn-sandbox-exit:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--ink);
 }
 
 #hud-timer {

@@ -55,7 +55,7 @@ export class Arena {
     this.skyDome = null;
     this.clouds = [];
     this.spaceProps = []; // tumbling asteroids, orbiting satellites & blinking beacons
-    this.layoutMode = 'arena'; // 'arena' | 'race'
+    this.layoutMode = 'arena'; // 'arena' | 'race' | 'sandbox'
     this.raceTrack = new RaceTrack();
 
     // Warm sun DirectionalLight with soft PCF shadows + cool sky/purple-ground HemisphereLight
@@ -216,7 +216,7 @@ export class Arena {
   }
 
   setLayoutMode(mode) {
-    const next = mode === 'race' ? 'race' : 'arena';
+    const next = mode === 'race' ? 'race' : mode === 'sandbox' ? 'sandbox' : 'arena';
     if (this.layoutMode === next) return;
     this.layoutMode = next;
     // Expand shadow map coverage slightly for the larger closed-loop Grand Prix circuit
@@ -434,6 +434,12 @@ export class Arena {
 
     // Perimeter walls with painted striped curb guardrails (+ glowing energy barriers in Outer Space)
     this._buildPerimeterWalls();
+
+    // Dev Sandbox mode: completely open flat floor with perimeter boundary walls & distant skyline only
+    if (this.layoutMode === 'sandbox') {
+      this._buildScenery(false);
+      return;
+    }
 
     // Elevated central deck & 4 corner bridges
     this._buildDecks();
@@ -1402,6 +1408,19 @@ export class Arena {
     if (this.layoutMode === 'race') {
       return this.raceTrack.sampleSurface(x, z);
     }
+    if (this.layoutMode === 'sandbox') {
+      return {
+        groundY: 0,
+        onRamp: false,
+        onBridge: false,
+        slopeX: 0,
+        slopeZ: 0,
+        onBoostPad: false,
+        boostDirX: 0,
+        boostDirZ: 0,
+        isJumpLip: false,
+      };
+    }
     let groundY = 0;
     let onRamp = false;
     let onBridge = false;
@@ -1483,6 +1502,15 @@ export class Arena {
       kart.z -= sz * over;
       this._clampWallVelocity(kart, -sx * Math.SQRT1_2, -sz * Math.SQRT1_2);
       bumped = true;
+    }
+
+    // Dev Sandbox has zero interior decks, ramps, pillars, cover blocks, or crates
+    if (this.layoutMode === 'sandbox') {
+      if (bumped && kart.isPlayer && Math.abs(kart.speed) > 8 && kart.bumpSoundCooldown <= 0) {
+        kart.bumpSoundCooldown = 0.25;
+        audio?.playBump();
+      }
+      return;
     }
 
     // Detect any connected ramp the kart is legitimately ON TOP OF near the top seam so deck/bridge slabs never block exit
@@ -1681,6 +1709,7 @@ export class Arena {
     if (Math.abs(x) > WALL_POS - radius || Math.abs(z) > WALL_POS - radius) return true;
     const maxSum = WALL_POS * 2 - CORNER_CUT - radius * 1.1;
     if (Math.abs(x) + Math.abs(z) > maxSum) return true;
+    if (this.layoutMode === 'sandbox') return false;
 
     // Solid cover / pillars
     for (const s of this.solids) {
@@ -1716,6 +1745,7 @@ export class Arena {
     }
     if (Math.abs(x) > WALL_POS - pad || Math.abs(z) > WALL_POS - pad) return true;
     if (Math.abs(x) + Math.abs(z) > WALL_POS * 2 - CORNER_CUT - pad * 1.2) return true;
+    if (this.layoutMode === 'sandbox') return false;
     for (const s of this.solids) {
       if (y + 1 < s.yMin || y > s.yMax) continue;
       if (x > s.xMin - pad && x < s.xMax + pad && z > s.zMin - pad && z < s.zMax + pad) return true;

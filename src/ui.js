@@ -237,6 +237,8 @@ export class UIController {
 
     // HUD elements
     this.hudTimer = document.getElementById('hud-timer');
+    this.hudSandboxBar = document.getElementById('hud-sandbox-bar');
+    this.btnSandboxGarage = document.getElementById('btn-sandbox-garage');
     this.hudLapPill = document.getElementById('hud-lap-pill');
     this.hudKdStrip = document.getElementById('hud-kd-strip');
     this.raceWrongWay = document.getElementById('race-wrong-way');
@@ -904,6 +906,12 @@ export class UIController {
     document.getElementById('btn-dev-close')?.addEventListener('click', () => {
       this.devMenuModal?.classList.add('hidden');
     });
+    document.getElementById('btn-dev-neon-sandbox')?.addEventListener('click', () => {
+      this.callbacks.onDevLaunchSandbox?.();
+    });
+    this.btnSandboxGarage?.addEventListener('click', () => {
+      this.callbacks.onReturnToMenu?.();
+    });
     document.getElementById('btn-dev-unlock-all')?.addEventListener('click', () => {
       const msg = this.callbacks.onDevUnlockAll?.();
       this.setDevStatus(msg || 'All customizations unlocked!');
@@ -1155,9 +1163,16 @@ export class UIController {
       }
       this.updateAccountUI();
     } else if (phase === 'paused') {
-      this.scoreboardTitle.textContent = this.state.gameMode === 'race' ? 'PAUSED — RACE STANDINGS' : 'PAUSED — SCOREBOARD';
+      const table = this.scoreboardBody?.closest('table');
+      if (this.state.devSandbox) {
+        this.scoreboardTitle.textContent = 'DEV SANDBOX — PAUSED';
+        table?.classList.add('hidden');
+      } else {
+        this.scoreboardTitle.textContent = this.state.gameMode === 'race' ? 'PAUSED — RACE STANDINGS' : 'PAUSED — SCOREBOARD';
+        table?.classList.remove('hidden');
+        this.renderScoreboardTable(this.scoreboardBody);
+      }
       this.scoreboardActions.classList.remove('hidden');
-      this.renderScoreboardTable(this.scoreboardBody);
     } else if (phase === 'podium') {
       if (this.state.gameMode === 'ctf' && this.state.ctfWinner) {
         const w = this.state.ctfWinner;
@@ -1231,8 +1246,9 @@ export class UIController {
   }
 
   setTabScoreboard(show) {
-    if (this.state.phase !== 'playing') return;
+    if (this.state.phase !== 'playing' || this.state.devSandbox) return;
     if (show) {
+      this.scoreboardBody?.closest('table')?.classList.remove('hidden');
       this.scoreboardTitle.textContent = 'LIVE SCOREBOARD';
       this.scoreboardActions.classList.add('hidden');
       this.renderScoreboardTable(this.scoreboardBody);
@@ -1302,25 +1318,34 @@ export class UIController {
     if (!p) return;
 
     this.activeRace = race && race.active ? race : null;
-    const isRace = Boolean(this.activeRace);
-    const isCtf = Boolean(!isRace && ctf && ctf.active);
+    const isSandbox = Boolean(s.devSandbox);
+    const isRace = Boolean(!isSandbox && this.activeRace);
+    const isCtf = Boolean(!isSandbox && !isRace && ctf && ctf.active);
+
+    // Dev Sandbox free-roam HUD toggle (shows DEV SANDBOX badge + Garage button, hides timer/rank/K-D/items)
+    this.hudSandboxBar?.classList.toggle('hidden', !isSandbox);
+    this.hudTimer?.classList.toggle('hidden', isSandbox);
+    this.weaponSlot?.classList.toggle('hidden', isSandbox);
+    this.killFeedEl?.classList.toggle('hidden', isSandbox);
 
     // Timer (Race counts UP 0:00.0; FFA/CTF counts DOWN 3:00; CTF OT shows OT)
-    const timerStr = isRace
-      ? formatRaceTime(race.elapsed)
-      : isCtf && ctf.overtime
-        ? `OT ${Math.ceil(ctf.overtimeLeft)}`
-        : formatClock(s.matchTime);
-    if (timerStr !== this.lastTimerStr) {
-      this.lastTimerStr = timerStr;
-      this.hudTimer.textContent = timerStr;
-      this.hudTimer.classList.toggle('urgent', !isRace && ((isCtf && ctf.overtime) || (s.matchTime <= 30 && s.matchTime > 0)));
+    if (!isSandbox) {
+      const timerStr = isRace
+        ? formatRaceTime(race.elapsed)
+        : isCtf && ctf.overtime
+          ? `OT ${Math.ceil(ctf.overtimeLeft)}`
+          : formatClock(s.matchTime);
+      if (timerStr !== this.lastTimerStr) {
+        this.lastTimerStr = timerStr;
+        this.hudTimer.textContent = timerStr;
+        this.hudTimer.classList.toggle('urgent', !isRace && ((isCtf && ctf.overtime) || (s.matchTime <= 30 && s.matchTime > 0)));
+      }
     }
 
-    // Mode-specific top HUD (FFA Rank vs CTF Team Scores vs Racing Position + Lap Pill)
-    this.hudRank.classList.toggle('hidden', isCtf);
+    // Mode-specific top HUD (FFA Rank vs CTF Team Scores vs Racing Position + Lap Pill vs Dev Sandbox)
+    this.hudRank.classList.toggle('hidden', isCtf || isSandbox);
     this.hudLapPill?.classList.toggle('hidden', !isRace);
-    this.hudKdStrip?.classList.toggle('hidden', isRace);
+    this.hudKdStrip?.classList.toggle('hidden', isRace || isSandbox);
     this.ctfScoreRed?.classList.toggle('hidden', !isCtf);
     this.ctfScoreBlue?.classList.toggle('hidden', !isCtf);
 
@@ -1829,7 +1854,7 @@ export class UIController {
       ctx.lineTo(toM(sf.x + sf.rx * 12), toM(sf.z + sf.rz * 12));
       ctx.stroke();
       ctx.restore();
-    } else {
+    } else if (arena.layoutMode !== 'sandbox') {
       // Ramps (drawn slightly lighter than floor so every ramp position is readable on the minimap)
       ctx.fillStyle = t.id === 'neon' || t.id === 'space' ? 'rgba(56, 249, 255, 0.22)' : 'rgba(255, 255, 255, 0.18)';
       for (const r of arena.ramps) {

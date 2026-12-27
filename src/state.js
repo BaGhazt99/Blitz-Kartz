@@ -338,6 +338,7 @@ export function createGameState() {
     phase: 'menu', // 'menu' | 'lobby' | 'countdown' | 'playing' | 'paused' | 'podium'
     mode: 'solo', // 'solo' | 'multiplayer'
     gameMode: normalizeGameMode(playerConfig.gameMode), // 'ffa' | 'ctf' | 'race'
+    devSandbox: false,
     matchTime: MATCH_DURATION,
     countdownTime: COUNTDOWN_DURATION,
     lastCountdownInt: 3,

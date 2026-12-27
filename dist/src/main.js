@@ -2395,19 +2395,39 @@ function runSelfTests() {
   arena.resolveKartCollisions(rBot, null, null);
   const clampedProj = arena.raceTrack.projectPoint(rBot.x, rBot.z);
   const railClampOk = Math.abs(clampedProj.lat) <= arena.raceTrack.data.halfWidth - rBot.radius + 0.05;
-  // AI racing steering & boost check
-  ai.assignBrain(rBot, 1);
-  const rAiIn = ai.computeInput(rBot, [rKart, rBot], arena, weapons, 0.016, null, race);
-  const aiRaceOk = rAiIn.throttle > 0.5 && Number.isFinite(rAiIn.steer);
+  // AI racing steering, balanced competitive speed/accel/rubber-band & FFA/CTF isolation check
+  rKart.isPlayer = true;
+  rBot.raceProgress = 100;
+  rKart.raceProgress = 100;
+  ai.assignBrain(rBot, 0); // pack rival (90%-93%)
+  ai.computeInput(rBot, [rKart, rBot], arena, weapons, 0.016, null, race);
+  const packSpeedOk = rBot.aiSpeedMult >= 0.9 && rBot.aiSpeedMult <= 0.931;
+  ai.assignBrain(rBot, 2); // lead rival (95%-96%)
+  const rAiBase = ai.computeInput(rBot, [rKart, rBot], arena, weapons, 0.016, null, race);
+  const leadSpeedOk = rBot.aiSpeedMult >= 0.95 && rBot.aiSpeedMult <= 0.961 && rBot.aiAccelMult >= 0.92;
+  // Far behind player -> gentle catch-up rubber-banding capped <= 102%
+  rBot.raceProgress = 50;
+  rKart.raceProgress = 260;
+  ai.computeInput(rBot, [rKart, rBot], arena, weapons, 0.016, null, race);
+  const behindCapOk = rBot.aiSpeedMult > 0.96 && rBot.aiSpeedMult <= 1.021;
+  // Far ahead of player -> holds steady competitive 91%-93% pace (never drops to 78%)
+  rBot.raceProgress = 320;
+  rKart.raceProgress = 120;
+  ai.computeInput(rBot, [rKart, rBot], arena, weapons, 0.016, null, race);
+  const aheadPaceOk = rBot.aiSpeedMult >= 0.91 && rBot.aiSpeedMult <= 0.935;
+  // FFA/CTF AI remains untouched (1.0 / 1.0)
+  ai.computeInput(rBot, [rKart, rBot], arena, weapons, 0.016, null, null);
+  const ffaUntouchedOk = rBot.aiSpeedMult === 1 && rBot.aiAccelMult === 1;
+  const aiRaceOk = rAiBase.throttle > 0.5 && Number.isFinite(rAiBase.steer) && packSpeedOk && leadSpeedOk && behindCapOk && aheadPaceOk && ffaUntouchedOk;
   const raceBtnOk = Boolean(document.querySelector('#gamemode-grid button[data-gamemode="race"] svg'));
   cleanup(rKart);
   cleanup(rBot);
   race.setActive(false);
   arena.setLayoutMode('arena');
   arena.setCenterBoxVisible(false);
-  check('Racing 3-lap circuit, anti-skip checkpoints & AI',
+  check('Racing 3-lap circuit, anti-skip checkpoints & balanced competitive AI',
     antiSkipOk && lapAdvanceCount === 2 && finishedRace && railClampOk && aiRaceOk && raceBtnOk,
-    `antiSkip=${antiSkipOk}, laps=${lapAdvanceCount + 1}, finish=${finishedRace}, rail=${railClampOk}, ai=${aiRaceOk}`);
+    `antiSkip=${antiSkipOk}, laps=${lapAdvanceCount + 1}, finish=${finishedRace}, rail=${railClampOk}, bal=${packSpeedOk && leadSpeedOk && behindCapOk && aheadPaceOk && ffaUntouchedOk}`);
 
   // 24. Dev-Only "Neon Sandbox" empty test map (hidden from public themes, 0 bots, 0 obstacles, stats protected)
   const publicThemesOnly = [...document.querySelectorAll('#theme-grid button')].every((b) => b.dataset.theme !== 'sandbox') &&

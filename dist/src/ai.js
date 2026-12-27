@@ -17,12 +17,21 @@ export class AIController {
   assignBrain(kart, skillIdx = 1) {
     const profile = SKILL_PROFILES[skillIdx % SKILL_PROFILES.length];
     const roles = ['attacker', 'defender', 'escort'];
+    // Racing-only competitive speed spread:
+    // - 1–2 lead rival bots (skillIdx 1 & 2) run at 95%-96% of player normal top speed
+    // - remaining pack bots spread naturally across 90%-93% so races are tight & rewarding
+    const isLeadRival = skillIdx === 1 || skillIdx === 2;
+    const raceBaseSpeed = isLeadRival
+      ? Math.max(0.95, Math.min(0.96, (skillIdx === 2 ? 0.958 : 0.952) + (Math.random() - 0.5) * 0.004))
+      : Math.max(0.90, Math.min(0.93, 0.906 + ((skillIdx % 4) * 0.0075) + (Math.random() - 0.5) * 0.006));
+    const raceBaseAccel = isLeadRival ? 0.98 : Math.max(0.94, Math.min(0.97, raceBaseSpeed + 0.04));
+    const raceFireDelay = profile.id === 'ace' ? 0.24 : profile.id === 'pro' ? 0.34 : 0.48;
     this.brains.set(kart.id, {
       profile,
       ctfRole: roles[skillIdx % roles.length],
       waypointId: Math.floor(Math.random() * 12),
-      laneOffset: ((skillIdx % 5) - 2) * 2.4, // varied racing lines so bots fan out & overtake
-      laneShiftTimer: 2 + Math.random() * 3,
+      laneOffset: ((skillIdx % 5) - 2) * 2.2, // clean varied racing lines so bots battle side-by-side
+      laneShiftTimer: 2.2 + Math.random() * 2.8,
       thinkTimer: Math.random() * 0.2,
       stuckTimer: 0,
       reverseTimer: 0,
@@ -31,6 +40,17 @@ export class AIController {
       targetX: 0,
       targetZ: 0,
       goalType: 'waypoint',
+      // Racing-only tuning fields (never used in FFA or CTF)
+      isLeadRival,
+      raceBaseSpeed,
+      raceBaseAccel,
+      raceFireDelay,
+      raceAimHold: 0,
+      raceItemHold: 0,
+      raceLastWeapon: null,
+      raceBoostWait: 2.5 + Math.random() * 3.5,
+      raceLastPadIdx: -1,
+      raceSkipCurrentPad: false,
     });
   }
 
@@ -39,6 +59,12 @@ export class AIController {
       b.stuckTimer = 0;
       b.reverseTimer = 0;
       b.driftHoldTimer = 0;
+      b.raceAimHold = 0;
+      b.raceItemHold = 0;
+      b.raceLastWeapon = null;
+      b.raceBoostWait = 2.5 + Math.random() * 3.5;
+      b.raceLastPadIdx = -1;
+      b.raceSkipCurrentPad = false;
       b.waypointId = Math.floor(Math.random() * 12);
     }
   }
@@ -54,6 +80,7 @@ export class AIController {
 
     if (!bot.alive) {
       bot.aiSpeedMult = 1;
+      bot.aiAccelMult = 1;
       return { throttle: 0, steer: 0, drift: false, driftJustPressed: false, fire: false, boost: false };
     }
 
@@ -61,6 +88,7 @@ export class AIController {
       return this._computeRaceInput(bot, brain, allKarts, arena, weapons, dt, race);
     }
     bot.aiSpeedMult = 1;
+    bot.aiAccelMult = 1;
 
     // 1. Unstuck escape maneuver
     if (brain.reverseTimer > 0) {
@@ -330,26 +358,40 @@ export class AIController {
       brain.stuckTimer = Math.max(0, brain.stuckTimer - dt * 2);
     }
 
-    // 2. Periodically vary racing line so bots overtake and weave around the circuit
+    // 2. Periodically vary racing line with clean, tight cornering lines
     brain.laneShiftTimer -= dt;
     if (brain.laneShiftTimer <= 0) {
       brain.laneShiftTimer = 2.6 + Math.random() * 2.8;
-      brain.laneOffset = (Math.random() - 0.5) * 11.5;
+      brain.laneOffset = (Math.random() - 0.5) * 10.5;
     }
 
     const proj = track.projectPoint(bot.x, bot.z);
     const lookahead = 17 + Math.min(10, Math.max(0, bot.speed * 0.24));
     const aheadFrame = data.sampleAtS(proj.s + lookahead);
+    const farFrame = data.sampleAtS(proj.s + lookahead + 20);
+    const turnDelta = normalizeAngle(
+      Math.atan2(farFrame.tx, farFrame.tz) - Math.atan2(aheadFrame.tx, aheadFrame.tz)
+    );
+    const upcomingTurn = Math.abs(turnDelta);
+    const turnSign = Math.sign(turnDelta);
 
-    let desiredLat = brain.laneOffset;
+    // Lean slightly into upcoming corners for cleaner apexes without being robotic
+    let desiredLat = brain.laneOffset + (upcomingTurn > 0.25 ? turnSign * 1.15 : 0);
 
-    // Steer toward an upcoming boost pad if aligned within 24u ahead
+    // Hit most upcoming boost pads cleanly (~82% accuracy; occasional miss keeps races natural)
     let chasedFeature = false;
-    for (const pad of data.boostPadSpecs) {
+    for (let pi = 0; pi < data.boostPadSpecs.length; pi++) {
+      const pad = data.boostPadSpecs[pi];
       const ds = (pad.s - proj.s + len) % len;
-      if (ds > 4 && ds < 28 && Math.abs(pad.lat - proj.lat) < 7.5) {
-        desiredLat = pad.lat;
-        chasedFeature = true;
+      if (ds > 4 && ds < 28 && Math.abs(pad.lat - proj.lat) < 7.8) {
+        if (brain.raceLastPadIdx !== pi) {
+          brain.raceLastPadIdx = pi;
+          brain.raceSkipCurrentPad = Math.random() < 0.18;
+        }
+        if (!brain.raceSkipCurrentPad) {
+          desiredLat = pad.lat;
+          chasedFeature = true;
+        }
         break;
       }
     }
@@ -374,13 +416,13 @@ export class AIController {
       if (bestBox) desiredLat = bestBox.lat;
     }
 
-    desiredLat = Math.max(-(data.halfWidth - 2.6), Math.min(data.halfWidth - 2.6, desiredLat));
+    desiredLat = Math.max(-(data.halfWidth - 2.5), Math.min(data.halfWidth - 2.5, desiredLat));
     const tx = aheadFrame.x + aheadFrame.rx * desiredLat;
     const tz = aheadFrame.z + aheadFrame.rz * desiredLat;
 
     const desiredHeading = Math.atan2(tx - bot.x, tz - bot.z);
     const angleDiff = normalizeAngle(desiredHeading - bot.heading);
-    let steer = Math.max(-1, Math.min(1, angleDiff * 2.15));
+    let steer = Math.max(-1, Math.min(1, angleDiff * 2.1));
 
     // Avoid armed mines directly ahead on the track
     for (const m of weapons.mines) {
@@ -400,36 +442,61 @@ export class AIController {
     if (proj.lat > data.halfWidth - 3.2) steer = Math.min(steer, 0.75);
     else if (proj.lat < -(data.halfWidth - 3.2)) steer = Math.max(steer, -0.75);
 
-    // Charge arcade drift mini-turbos through wide banked corners!
+    // Balanced drift mini-turbos through wide banked corners
     let drift = false;
     if (brain.driftHoldTimer > 0) {
       brain.driftHoldTimer -= dt;
       drift = true;
-    } else if (Math.abs(angleDiff) > 0.42 && bot.speed > 18 && Math.random() < p.driftChance * dt * 2.8) {
-      brain.driftHoldTimer = 0.65 + Math.random() * 0.4;
+    } else if (Math.abs(angleDiff) > 0.45 && bot.speed > 17.5 && Math.random() < p.driftChance * dt * 2.0) {
+      brain.driftHoldTimer = 0.6 + Math.random() * 0.35;
       drift = true;
     }
 
-    // Gentle rubber-banding relative to the human player so races stay close & thrilling!
+    // Balanced competitive Racing speed & rubber-banding:
+    // - 1–2 lead rival bots pace at 95%-96%, rest of pack at 90%-93%
+    // - Behind player: gentle catch-up capped at ~102% max so pack stays exciting without teleporting past
+    // - Ahead of player: holds steady 91%-93% pace (never drops down to 78%)
     const player = allKarts.find((k) => k.isPlayer);
-    let speedMult = p.id === 'ace' ? 1.01 : p.id === 'pro' ? 0.97 : 0.93;
+    let speedMult = brain.raceBaseSpeed;
     if (player && !bot.raceFinished) {
       const gap = (bot.raceProgress || 0) - (player.raceProgress || 0);
-      if (gap < -42) {
-        speedMult = Math.min(1.11, speedMult + Math.min(0.11, (-gap - 42) * 0.0018));
-      } else if (gap > 38) {
-        speedMult = Math.max(0.87, speedMult - Math.min(0.1, (gap - 38) * 0.0016));
+      if (gap < -40) {
+        const catchup = Math.min(0.08, (-gap - 40) * 0.0012);
+        speedMult = Math.min(1.02, speedMult + catchup);
+      } else if (gap > 35) {
+        const leadFloor = brain.isLeadRival ? 0.93 : 0.91;
+        const ease = Math.min(0.035, (gap - 35) * 0.0009);
+        speedMult = Math.max(leadFloor, speedMult - ease);
       }
     }
     bot.aiSpeedMult = speedMult;
 
-    // Smart item usage during racing
-    let fire = false;
+    // Snappy acceleration off the starting line and coming out of turns
+    const isStartLaunch = (race?.elapsed || 0) < 1.5;
+    bot.aiAccelMult = isStartLaunch ? brain.raceBaseAccel * 0.96 : brain.raceBaseAccel;
+
+    // Moderate straightaway Dash Boost usage
     let boost = false;
-    if (bot.quickBoostCooldown <= 0 && Math.abs(angleDiff) < 0.24 && bot.speed > 16 && Math.random() < 0.04) {
-      boost = true;
+    if (bot.quickBoostCooldown <= 0) {
+      brain.raceBoostWait -= dt;
+      if (brain.raceBoostWait <= 0 && Math.abs(angleDiff) < 0.24 && upcomingTurn < 0.24 && bot.speed > 16) {
+        if (Math.random() < 0.9 * dt) {
+          boost = true;
+          brain.raceBoostWait = 3.0 + Math.random() * 3.5;
+        }
+      }
     }
 
+    // Normal, fair item reaction timing during racing
+    if (bot.weaponId !== brain.raceLastWeapon) {
+      brain.raceLastWeapon = bot.weaponId;
+      brain.raceAimHold = 0;
+      brain.raceItemHold = 0;
+    } else if (bot.weaponId) {
+      brain.raceItemHold += dt;
+    }
+
+    let fire = false;
     if (bot.weaponId && bot.fireCooldown <= 0) {
       const fx = Math.sin(bot.heading);
       const fz = Math.cos(bot.heading);
@@ -447,25 +514,47 @@ export class AIController {
           aheadDist = d;
           aheadTarget = other;
         }
-        if (dot < -0.45 && d < 16) {
+        if (dot < -0.45 && d < 15) {
           tailgater = true;
         }
       }
 
       if (bot.weaponId === 'nitro') {
-        if (Math.abs(angleDiff) < 0.26) fire = true;
+        if (brain.raceItemHold > 0.35 && Math.abs(angleDiff) < 0.26) {
+          fire = true;
+        }
       } else if (bot.weaponId === 'shield') {
-        if (tailgater || bot.hp < 75 || (aheadTarget && aheadDist < 15)) fire = true;
+        if (brain.raceItemHold > 0.25 && (tailgater || bot.hp < 72 || (aheadTarget && aheadDist < 16))) fire = true;
       } else if (bot.weaponId === 'mines') {
-        if (tailgater || Math.random() < 0.015) fire = true;
+        if (brain.raceItemHold > 0.35 && (tailgater || Math.random() < 0.25 * dt)) {
+          fire = true;
+        }
       } else if (aheadTarget) {
         const aimAngle = Math.abs(normalizeAngle(Math.atan2(aheadTarget.x - bot.x, aheadTarget.z - bot.z) - bot.heading));
-        const tol = bot.weaponId === 'rockets' ? 0.52 : bot.weaponId === 'spread' ? 0.34 : 0.24;
-        if (aimAngle < tol + p.aimError) fire = true;
+        const tol = bot.weaponId === 'rockets' ? 0.48 : bot.weaponId === 'spread' ? 0.32 : 0.23;
+        if (aimAngle < tol + p.aimError) {
+          brain.raceAimHold += dt;
+          if (brain.raceAimHold >= brain.raceFireDelay) {
+            fire = true;
+            brain.raceAimHold = 0;
+          }
+        } else {
+          brain.raceAimHold = Math.max(0, brain.raceAimHold - dt * 2.0);
+        }
+      } else {
+        brain.raceAimHold = Math.max(0, brain.raceAimHold - dt * 2.0);
       }
     }
 
-    const throttle = Math.abs(steer) > 0.9 && bot.speed > 26 ? 0.78 : 1.0;
+    // Keep strong cornering momentum (only lightly lift on very sharp bends)
+    let throttle = 1.0;
+    const cornerSeverity = Math.max(Math.abs(angleDiff), upcomingTurn * 0.75);
+    if (cornerSeverity > 0.72 && bot.speed > 22) {
+      throttle = 0.8;
+    } else if (cornerSeverity > 0.48 && bot.speed > 24) {
+      throttle = 0.88;
+    }
+
     return { throttle, steer, drift, driftJustPressed: false, fire, boost };
   }
 }

@@ -1154,6 +1154,7 @@ export class Kart {
     this.team = null; // null in FFA/Race, 'red' | 'blue' in CTF
     this.carryingFlag = null; // null | 'red' | 'blue'
     this.aiSpeedMult = 1.0;
+    this.aiAccelMult = 1.0;
     this.raceLap = 1;
     this.raceProgress = 0;
     this.raceFinished = false;
@@ -1170,6 +1171,8 @@ export class Kart {
     this.vy = 0;
     this.vz = 0;
     this.speed = 0;
+    this.aiSpeedMult = 1.0;
+    this.aiAccelMult = 1.0;
     this.rawKmh = 0;
     this.displayKmh = 0;
     this.heading = 0; // +Z when 0: forward = (sin(h), cos(h))
@@ -1621,6 +1624,8 @@ export class Kart {
     this.vy = 0;
     this.vz = 0;
     this.speed = 0;
+    this.aiSpeedMult = 1.0;
+    this.aiAccelMult = 1.0;
     this.rawKmh = 0;
     this.displayKmh = 0;
     this.groundY = this.y;
@@ -1681,6 +1686,8 @@ export class Kart {
     this.vy = 0;
     this.vz = 0;
     this.speed = 0;
+    this.aiSpeedMult = 1.0;
+    this.aiAccelMult = 1.0;
     this.rawKmh = 0;
     this.displayKmh = 0;
     this.grounded = true;
@@ -1831,6 +1838,7 @@ export class Kart {
     const isBoosting = this.boostTimer > 0 || this.nitroTimer > 0;
     const shieldMult = this.shieldTimer > 0 ? (WEAPONS.shield.speedMult || 1.12) : 1.0;
     const aiMult = this.isPlayer ? 1.0 : (this.aiSpeedMult || 1.0);
+    const aiAccel = this.isPlayer ? 1.0 : (this.aiAccelMult || 1.0);
     const maxSpd = (this.nitroTimer > 0
       ? PHYSICS.NITRO_MAX_SPEED
       : this.boostTimer > 0
@@ -1838,7 +1846,7 @@ export class Kart {
         : PHYSICS.MAX_SPEED * shieldMult) * aiMult;
 
     if (throttle > 0.05) {
-      this.speed += PHYSICS.ACCEL * (isBoosting ? 1.55 : 1.0) * throttle * dt;
+      this.speed += PHYSICS.ACCEL * aiAccel * (isBoosting ? 1.55 : 1.0) * throttle * dt;
     } else if (throttle < -0.05) {
       if (this.speed > 1) this.speed += PHYSICS.BRAKE_DECEL * throttle * dt;
       else this.speed += PHYSICS.ACCEL * 0.65 * throttle * dt;

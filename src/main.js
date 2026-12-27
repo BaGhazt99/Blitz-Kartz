@@ -214,19 +214,16 @@ function placeMenuShowcaseKart() {
   arena.setGarageTurntableVisible(true);
   ctf.setActive(false);
   race.setActive(false);
+  playerKart.isShowcasePreview = true;
+  playerKart.clearCombatEffects();
   playerKart.setTeam(null);
   playerKart.setLoadout(normalizeLoadout(state.playerConfig, state.playerConfig.colorId, state.playerConfig.hatId));
-  playerKart.alive = true;
   playerKart.x = 0;
   playerKart.y = 3.46;
   playerKart.z = 0;
   playerKart.heading = 0.3;
-  playerKart.speed = 0;
-  playerKart.steerAngle = 0;
-  playerKart.accelPitch = 0;
   playerKart.shieldMesh.visible = false;
   playerKart.root.visible = true;
-  playerKart.bodyGroup.rotation.set(0, 0, 0);
   playerKart.updateVisuals(0.016, 0, 3.46);
 }
 placeMenuShowcaseKart();
@@ -892,6 +889,7 @@ async function returnToMenu() {
   document.body.classList.remove('touch-active');
   weapons.clearAll();
   particles.clear();
+  playerKart.clearCombatEffects();
   arena.hidePodium();
   removeAllNonPlayerKarts();
   if (wasSandbox) {
@@ -2472,6 +2470,33 @@ function runSelfTests() {
   check('Dev-only Neon Sandbox (0 bots, 0 obstacles, stats safe)',
     publicThemesOnly && devBtnPresent && sbModeOk && sbZeroBotsOk && sbZeroObsOk && sbFlatFloorOk && sbPerimeterOk && sbHudOk && sbStatsProtected,
     `hidden=${publicThemesOnly && devBtnPresent}, mode=${sbModeOk}, bots=0:${sbZeroBotsOk}, obs=0:${sbZeroObsOk && sbFlatFloorOk}, wall=${sbPerimeterOk}, hud=${sbHudOk}, statsSafe=${sbStatsProtected}`);
+
+  // 25. Garage showcase resets shield/invincibility wireframe bubble, boost & active combat states
+  playerKart.isShowcasePreview = false;
+  playerKart.shieldTimer = 4.5;
+  playerKart.invulnTimer = 1.6;
+  playerKart.boostTimer = 2.0;
+  playerKart.nitroTimer = 1.8;
+  playerKart.hitFlashTimer = 0.12;
+  playerKart.weaponId = 'shield';
+  playerKart.ammo = 1;
+  playerKart.shieldMesh.visible = true;
+  placeMenuShowcaseKart();
+  playerKart.updateVisuals(0.016, 0, 3.46);
+  playerKart.setLoadout(playerKart.loadout);
+  const garageFxCleared =
+    playerKart.isShowcasePreview === true &&
+    playerKart.shieldTimer === 0 &&
+    playerKart.invulnTimer === 0 &&
+    playerKart.boostTimer === 0 &&
+    playerKart.nitroTimer === 0 &&
+    playerKart.hitFlashTimer === 0 &&
+    playerKart.weaponId === null &&
+    playerKart.shieldMesh.visible === false &&
+    playerKart.root.visible === true;
+  check('Garage showcase clears shield bubble & power-up FX',
+    garageFxCleared,
+    `shieldVis=${playerKart.shieldMesh.visible}, timersZero=${playerKart.shieldTimer === 0 && playerKart.invulnTimer === 0 && playerKart.boostTimer === 0}`);
 
   const allPass = results.every((r) => r.pass);
   const box = document.createElement('div');

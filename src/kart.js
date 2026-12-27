@@ -1150,6 +1150,7 @@ export class Kart {
     this.loadoutSig = '';
     this.isPlayer = isPlayer;
     this.isRemote = false;
+    this.isShowcasePreview = false;
     this.level = 1;
     this.team = null; // null in FFA/Race, 'red' | 'blue' in CTF
     this.carryingFlag = null; // null | 'red' | 'blue'
@@ -1592,6 +1593,10 @@ export class Kart {
       this.hatAnchor.add(this.hatMesh);
       this.builtHat = c.hat;
     }
+
+    if (this.isShowcasePreview && this.shieldMesh) {
+      this.shieldMesh.visible = false;
+    }
   }
 
   // Backward-compatible appearance helper
@@ -1615,7 +1620,48 @@ export class Kart {
     this._applyTeamOrCustomColors();
   }
 
+  clearCombatEffects() {
+    this.alive = true;
+    this.hp = this.maxHp;
+    this.respawnTimer = 0;
+    this.invulnTimer = 0;
+    this.shieldTimer = 0;
+    this.hitFlashTimer = 0;
+    this.boostTimer = 0;
+    this.nitroTimer = 0;
+    this.quickBoostCooldown = 0;
+    this.drifting = false;
+    this.driftDir = 0;
+    this.driftTime = 0;
+    this.driftTier = 0;
+    this.hopSquash = 0;
+    this.weaponId = null;
+    this.ammo = 0;
+    this.fireCooldown = 0;
+    this.rouletteTimer = 0;
+    this.rouletteStepTimer = 0;
+    this.pendingWeaponId = null;
+    this.carryingFlag = null;
+    this.lastAttacker = null;
+    this.vx = 0;
+    this.vy = 0;
+    this.vz = 0;
+    this.speed = 0;
+    this.rawKmh = 0;
+    this.displayKmh = 0;
+    this.steerAngle = 0;
+    this.accelPitch = 0;
+    this.ramCooldowns.clear();
+    if (this.shieldMesh) this.shieldMesh.visible = false;
+    this.root.visible = true;
+    this.shadowMesh.visible = true;
+    this.bodyGroup.rotation.set(0, 0, 0);
+    this.bodyGroup.scale.set(1, 1, 1);
+    this._setEmissive(0x000000, 0);
+  }
+
   resetForMatch(spawn) {
+    this.isShowcasePreview = false;
     this.x = spawn.x;
     this.y = spawn.y || 0;
     this.z = spawn.z;
@@ -2224,19 +2270,24 @@ export class Kart {
       this.head.rotation.z = -this.steerAngle * 0.1;
     }
 
-    // Invincibility shield visual
-    this.shieldMesh.visible = this.shieldTimer > 0;
-    if (this.shieldMesh.visible) {
-      this.shieldMesh.rotation.y += dt * 2.4;
-      const pulse = 0.96 + Math.sin(performance.now() * 0.012) * 0.06;
-      this.shieldMesh.scale.setScalar(pulse);
-    }
-
-    // Spawn invulnerability blink
-    if (this.invulnTimer > 0 && this.alive) {
-      this.root.visible = Math.floor(this.invulnTimer * 14) % 2 === 0;
-    } else {
+    // Invincibility shield visual (always hidden on Garage showcase preview!)
+    if (this.isShowcasePreview) {
+      this.shieldMesh.visible = false;
       this.root.visible = true;
+    } else {
+      this.shieldMesh.visible = this.shieldTimer > 0;
+      if (this.shieldMesh.visible) {
+        this.shieldMesh.rotation.y += dt * 2.4;
+        const pulse = 0.96 + Math.sin(performance.now() * 0.012) * 0.06;
+        this.shieldMesh.scale.setScalar(pulse);
+      }
+
+      // Spawn invulnerability blink
+      if (this.invulnTimer > 0 && this.alive) {
+        this.root.visible = Math.floor(this.invulnTimer * 14) % 2 === 0;
+      } else {
+        this.root.visible = true;
+      }
     }
 
     // Soft blob contact shadow hugs surface below kart and shrinks smoothly during jumps/hops

@@ -1814,16 +1814,13 @@ export class Arena {
 
       const kart = topKarts[idx];
       if (kart) {
+        kart.clearCombatEffects?.();
+        kart.isShowcasePreview = true;
         kart.alive = true;
         kart.x = p.x;
         kart.y = baseCenter.y + p.h;
         kart.z = p.z;
-        kart.vx = 0;
-        kart.vy = 0;
-        kart.vz = 0;
-        kart.speed = 0;
         kart.heading = 0;
-        kart.bodyGroup.rotation.set(0, 0, 0);
         kart.bodyGroup.position.set(0, 0, 0);
         kart.shieldMesh.visible = false;
         kart.root.visible = true;

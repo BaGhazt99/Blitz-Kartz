@@ -730,6 +730,41 @@ export class SoundEngine {
     this.activeVoices = 0;
     this.totalVoicesCreated = 0;
     this.totalVoicesCleaned = 0;
+
+    // iOS/iPadOS Safari unlock state (plays 1-sample silent buffer & requests 'playback' audio session)
+    this.silentUnlockPlayed = false;
+    this.silentUnlockCount = 0;
+    this._enablePlaybackAudioSession();
+  }
+
+  _enablePlaybackAudioSession() {
+    if (typeof navigator !== 'undefined' && 'audioSession' in navigator) {
+      try {
+        navigator.audioSession.type = 'playback';
+      } catch {
+        // Ignore on browsers where audioSession is read-only or restricted
+      }
+    }
+  }
+
+  _playSilentUnlockBuffer() {
+    if (!this.ctx || this.ctx.state === 'closed') return false;
+    try {
+      const buf = this.ctx.createBuffer(1, 1, 22050);
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(this.ctx.destination);
+      src.onended = () => {
+        src.onended = null;
+        try { src.disconnect(); } catch { /* ignore */ }
+      };
+      src.start(0);
+      this.silentUnlockPlayed = true;
+      this.silentUnlockCount += 1;
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   _isContextInactive() {
@@ -739,10 +774,15 @@ export class SoundEngine {
   }
 
   resumeIfNeeded() {
+    this._enablePlaybackAudioSession();
     if (!this.ctx) return;
     if (this.tabHidden) return;
-    if (this._isContextInactive()) {
+    const wasInactive = this._isContextInactive();
+    if (wasInactive) {
       this.ctx.resume().catch(() => {});
+      this._playSilentUnlockBuffer();
+    } else if (!this.silentUnlockPlayed) {
+      this._playSilentUnlockBuffer();
     }
     const now = safeFinite(this.ctx.currentTime, 0);
     if (!Number.isFinite(this.nextNoteTime) || this.nextNoteTime < now - 0.1 || this.nextNoteTime > now + 0.5) {
@@ -752,6 +792,7 @@ export class SoundEngine {
   }
 
   unlock() {
+    this._enablePlaybackAudioSession();
     if (this.unlocked && this.ctx && this.ctx.state !== 'closed') {
       this.resumeIfNeeded();
       return;
@@ -762,6 +803,9 @@ export class SoundEngine {
 
     try {
       this.ctx = new AudioCtx();
+      // Synchronously resume and play 1-sample silent buffer inside the user gesture to wake iPadOS Safari hardware audio
+      this.ctx.resume().catch(() => {});
+      this._playSilentUnlockBuffer();
       const now = safeFinite(this.ctx.currentTime, 0);
 
       // Clean broadcast-style DynamicsCompressorNode master limiter so heavy distorted guitar
@@ -1061,6 +1105,7 @@ export class SoundEngine {
         }
       }
     } else {
+      this._enablePlaybackAudioSession();
       if (this.ctx) {
         if (this._isContextInactive()) {
           this.ctx.resume().catch(() => {});
@@ -1724,6 +1769,9 @@ export class SoundEngine {
       totalVoicesCreated: this.totalVoicesCreated,
       totalVoicesCleaned: this.totalVoicesCleaned,
       nextNoteTime: this.nextNoteTime,
+      silentUnlockPlayed: this.silentUnlockPlayed,
+      silentUnlockCount: this.silentUnlockCount,
+      audioSessionType: (typeof navigator !== 'undefined' && 'audioSession' in navigator) ? navigator.audioSession.type : 'unsupported',
     };
   }
 

@@ -107,6 +107,7 @@ const recoverAudioOnInteraction = () => {
 };
 window.addEventListener('pointerdown', recoverAudioOnInteraction, { capture: true, passive: true });
 window.addEventListener('touchstart', recoverAudioOnInteraction, { capture: true, passive: true });
+window.addEventListener('touchend', recoverAudioOnInteraction, { capture: true, passive: true });
 window.addEventListener('keydown', recoverAudioOnInteraction, { capture: true, passive: true });
 window.addEventListener('click', recoverAudioOnInteraction, { capture: true, passive: true });
 
@@ -725,6 +726,7 @@ function startSoloMatch() {
 
   snapCameraBehindPlayer();
   state.phase = 'countdown';
+  syncSoundtrack();
   ui.setPhase('countdown');
   input.updateTouchVisibility(true);
   document.body.classList.toggle('touch-active', input.isTouchDevice || input.forceTouchUI);
@@ -807,6 +809,7 @@ function beginMultiplayerMatch(meta) {
 
   snapCameraBehindPlayer();
   state.phase = 'countdown';
+  syncSoundtrack();
   ui.setPhase('countdown');
   input.updateTouchVisibility(true);
   document.body.classList.toggle('touch-active', input.isTouchDevice || input.forceTouchUI);
@@ -1016,6 +1019,11 @@ function toggleMute() {
   audio.unlock();
   state.playerConfig.muted = !state.playerConfig.muted;
   audio.setMuted(state.playerConfig.muted);
+  if (!state.playerConfig.muted) {
+    syncSoundtrack();
+    audio.ensureTrackPlaying(false);
+    audio.playUiClick();
+  }
   persistActiveProfile(false);
   ui.syncMuteButtons(state.playerConfig.muted);
 }
@@ -2897,6 +2905,89 @@ function runSelfTests() {
     rampBoostOk &&
     camNearOk,
     `wedges=${rampWedgeCount}:${rampWedgeOk}, dupSlabs=${rampSlabCount}, boosts=${rampBoostCount}:${rampBoostOk}, near=${camera.near}`);
+
+  // 31. iPadOS / iOS Safari Web Audio unlock (playback audioSession, 1-sample silent buffer & sync touchend)
+  window.dispatchEvent(new Event('touchend'));
+  const iosDiag = audio.getDiagnostics();
+  const iosAudioOk =
+    audio.unlocked === true &&
+    iosDiag.silentUnlockCount >= 1 &&
+    iosDiag.silentUnlockPlayed === true &&
+    typeof audio._enablePlaybackAudioSession === 'function' &&
+    typeof audio._playSilentUnlockBuffer === 'function';
+  check('iPadOS Safari audio unlock (audioSession, silent buffer & touchend)',
+    iosAudioOk,
+    `unlocked=${audio.unlocked}, silentCount=${iosDiag.silentUnlockCount}, session=${iosDiag.audioSessionType}`);
+
+  // 32. Floating thumbstick pixel-exact alignment across touch sizes (zero transform/scale offset)
+  const touchEl = document.getElementById('touch-controls');
+  const joyZoneEl = document.getElementById('joystick-zone');
+  const joyBaseEl = document.getElementById('joystick-base');
+  const joyKnobEl = document.getElementById('joystick-knob');
+  const hudLayerEl = document.getElementById('hud-layer');
+  const prevTouchHidden = touchEl ? touchEl.classList.contains('hidden') : true;
+  const prevSizeClasses = ['touch-size-small', 'touch-size-normal', 'touch-size-large']
+    .filter((cls) => touchEl?.classList.contains(cls));
+  let joyAlignOk = true;
+  let joyAlignDetail = '';
+  if (touchEl && joyZoneEl && joyBaseEl && joyKnobEl && hudLayerEl) {
+    touchEl.classList.remove('hidden');
+    const zHud = parseInt(getComputedStyle(hudLayerEl).zIndex || '0', 10);
+    const zTouch = parseInt(getComputedStyle(touchEl).zIndex || '0', 10);
+    const zoneStyle = getComputedStyle(joyZoneEl);
+    const zoneRect = joyZoneEl.getBoundingClientRect();
+    const layoutOk =
+      zoneStyle.position === 'fixed' &&
+      zoneStyle.transform === 'none' &&
+      zoneStyle.touchAction === 'none' &&
+      zoneRect.width >= window.innerWidth - 1 &&
+      zoneRect.height >= window.innerHeight - 1 &&
+      zHud > zTouch;
+    if (!layoutOk) {
+      joyAlignOk = false;
+      joyAlignDetail = `layout(pos=${zoneStyle.position},xf=${zoneStyle.transform},ta=${zoneStyle.touchAction},z=${zHud}>${zTouch})`;
+    }
+    const maxErr = { base: 0, knob: 0 };
+    for (const sz of ['touch-size-small', 'touch-size-normal', 'touch-size-large']) {
+      touchEl.classList.remove('touch-size-small', 'touch-size-normal', 'touch-size-large');
+      touchEl.classList.add(sz);
+      const startX = 220;
+      const startY = Math.min(460, window.innerHeight - 120);
+      const moveX = startX + 30;
+      const moveY = startY - 25;
+      joyZoneEl.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 77, pointerType: 'mouse', clientX: startX, clientY: startY, bubbles: true }));
+      const baseRect = joyBaseEl.getBoundingClientRect();
+      const baseErr = Math.hypot((baseRect.left + baseRect.width * 0.5) - startX, (baseRect.top + baseRect.height * 0.5) - startY);
+      joyZoneEl.dispatchEvent(new PointerEvent('pointermove', { pointerId: 77, pointerType: 'mouse', clientX: moveX, clientY: moveY, bubbles: true }));
+      const knobRect = joyKnobEl.getBoundingClientRect();
+      const knobErr = Math.hypot((knobRect.left + knobRect.width * 0.5) - moveX, (knobRect.top + knobRect.height * 0.5) - moveY);
+      joyZoneEl.dispatchEvent(new PointerEvent('pointerup', { pointerId: 77, pointerType: 'mouse', clientX: moveX, clientY: moveY, bubbles: true }));
+      maxErr.base = Math.max(maxErr.base, baseErr);
+      maxErr.knob = Math.max(maxErr.knob, knobErr);
+      if (baseErr >= 1.5 || knobErr >= 1.5 || input.joyActive) {
+        joyAlignOk = false;
+        joyAlignDetail = `${sz}: baseErr=${baseErr.toFixed(2)}, knobErr=${knobErr.toFixed(2)}, activeAfterUp=${input.joyActive}`;
+      }
+    }
+    // Right-side taps must never spawn the floating joystick
+    joyZoneEl.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 78, pointerType: 'mouse', clientX: window.innerWidth - 100, clientY: 420, bubbles: true }));
+    const rightIgnored = !input.joyActive;
+    joyZoneEl.dispatchEvent(new PointerEvent('pointerup', { pointerId: 78, pointerType: 'mouse', clientX: window.innerWidth - 100, clientY: 420, bubbles: true }));
+    if (!rightIgnored) {
+      joyAlignOk = false;
+      joyAlignDetail = 'rightSideActivated=true';
+    }
+    if (!joyAlignDetail) {
+      joyAlignDetail = `baseErr=${maxErr.base.toFixed(2)}px, knobErr=${maxErr.knob.toFixed(2)}px, z=${zHud}>${zTouch}, rightIgn=${rightIgnored}`;
+    }
+    touchEl.classList.remove('touch-size-small', 'touch-size-normal', 'touch-size-large');
+    for (const cls of prevSizeClasses) touchEl.classList.add(cls);
+    touchEl.classList.toggle('hidden', prevTouchHidden);
+  } else {
+    joyAlignOk = false;
+    joyAlignDetail = 'missingDOM';
+  }
+  check('Floating thumbstick pixel-exact alignment (all touch sizes)', joyAlignOk, joyAlignDetail);
 
   const allPass = results.every((r) => r.pass);
   const box = document.createElement('div');

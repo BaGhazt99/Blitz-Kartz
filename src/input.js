@@ -25,6 +25,8 @@ export class InputManager {
     this.forceTouchUI = false;
 
     this.joyPointerId = null;
+    this.joyTouchId = null;
+    this._usingTouchEvents = false;
     this.joyOriginX = 0;
     this.joyOriginY = 0;
     this.joyRadius = 52;
@@ -172,6 +174,7 @@ export class InputManager {
 
   _resetJoystick() {
     this.joyPointerId = null;
+    this.joyTouchId = null;
     this.joyActive = false;
     this.joySteer = 0;
     this.joyThrottle = 0;
@@ -185,29 +188,111 @@ export class InputManager {
     }
   }
 
+  _getJoyLocalCoords(clientX, clientY) {
+    const rect = this.joyZone.getBoundingClientRect();
+    return {
+      rect,
+      x: clientX - rect.left,
+      y: clientY - rect.top,
+    };
+  }
+
+  _startJoystickAt(clientX, clientY) {
+    if (!this.joyZone || !this.joyBase) return false;
+    const { rect, x, y } = this._getJoyLocalCoords(clientX, clientY);
+    if (x > rect.width * 0.56) return false;
+
+    this.joyActive = true;
+    this.joyOriginX = x;
+    this.joyOriginY = y;
+    this.joyRadius = Math.max(36, (this.joyBase.offsetWidth || 116) * 0.45);
+    this.joyBase.style.left = `${x.toFixed(1)}px`;
+    this.joyBase.style.top = `${y.toFixed(1)}px`;
+    this.joyBase.classList.add('active');
+    this._updateJoyFromClient(clientX, clientY);
+    return true;
+  }
+
   _bindTouch() {
     if (this.joyZone) {
-      this.joyZone.addEventListener('pointerdown', (e) => {
-        if (this.joyPointerId !== null) return;
-        e.preventDefault();
+      // Native Touch Events for rock-solid iPadOS / iOS Safari floating thumbstick alignment & sync audio unlock
+      this.joyZone.addEventListener('touchstart', (e) => {
         this.callbacks.onFirstInteraction?.();
-        this.joyZone.setPointerCapture?.(e.pointerId);
-        this.joyPointerId = e.pointerId;
-        this.joyActive = true;
+        this._usingTouchEvents = true;
+        if (e.target.closest?.('.action-pad, button')) return;
+        if (this.joyTouchId !== null) return;
 
         const rect = this.joyZone.getBoundingClientRect();
-        this.joyOriginX = e.clientX;
-        this.joyOriginY = e.clientY;
-        this.joyBase.style.left = `${Math.max(58, Math.min(rect.width - 58, e.clientX - rect.left))}px`;
-        this.joyBase.style.top = `${Math.max(58, Math.min(rect.height - 58, e.clientY - rect.top))}px`;
-        this.joyBase.classList.add('active');
-        this._updateJoyFromEvent(e);
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          const x = t.clientX - rect.left;
+          if (x <= rect.width * 0.56) {
+            e.preventDefault();
+            this.joyPointerId = null;
+            this.joyTouchId = t.identifier;
+            this._startJoystickAt(t.clientX, t.clientY);
+            break;
+          }
+        }
+      }, { passive: false });
+
+      this.joyZone.addEventListener('touchmove', (e) => {
+        if (this.joyTouchId === null) return;
+        let matched = null;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === this.joyTouchId) {
+            matched = e.changedTouches[i];
+            break;
+          }
+        }
+        if (!matched) {
+          for (let i = 0; i < e.touches.length; i++) {
+            if (e.touches[i].identifier === this.joyTouchId) {
+              matched = e.touches[i];
+              break;
+            }
+          }
+        }
+        if (!matched) return;
+        e.preventDefault();
+        this._updateJoyFromClient(matched.clientX, matched.clientY);
+      }, { passive: false });
+
+      const endTouchJoy = (e) => {
+        this.callbacks.onFirstInteraction?.();
+        if (this.joyTouchId === null) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === this.joyTouchId) {
+            this._resetJoystick();
+            break;
+          }
+        }
+      };
+      this.joyZone.addEventListener('touchend', endTouchJoy, { passive: true });
+      this.joyZone.addEventListener('touchcancel', endTouchJoy, { passive: true });
+      window.addEventListener('touchend', endTouchJoy, { passive: true });
+      window.addEventListener('touchcancel', endTouchJoy, { passive: true });
+
+      // Pointer Events for desktop mouse / pen / non-touch testing
+      this.joyZone.addEventListener('pointerdown', (e) => {
+        this.callbacks.onFirstInteraction?.();
+        if (e.target.closest?.('.action-pad, button')) return;
+        if (e.pointerType === 'touch' && this._usingTouchEvents) return;
+        if (this.joyTouchId !== null || this.joyPointerId !== null) return;
+        if (!this._startJoystickAt(e.clientX, e.clientY)) return;
+        e.preventDefault();
+        this.joyPointerId = e.pointerId;
+        try {
+          this.joyZone.setPointerCapture?.(e.pointerId);
+        } catch {
+          // Safe fallback for synthetic events or browsers without active pointer capture
+        }
       });
 
       this.joyZone.addEventListener('pointermove', (e) => {
         if (e.pointerId !== this.joyPointerId) return;
         e.preventDefault();
-        this._updateJoyFromEvent(e);
+        this._updateJoyFromClient(e.clientX, e.clientY);
       });
 
       const endJoy = (e) => {
@@ -222,11 +307,21 @@ export class InputManager {
     const wireBtn = (btn, setter, onTap) => {
       if (!btn) return;
       let pid = null;
+      btn.addEventListener('touchstart', () => {
+        this.callbacks.onFirstInteraction?.();
+      }, { passive: true });
+      btn.addEventListener('touchend', () => {
+        this.callbacks.onFirstInteraction?.();
+      }, { passive: true });
       btn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         btn.blur?.();
         this.callbacks.onFirstInteraction?.();
-        btn.setPointerCapture?.(e.pointerId);
+        try {
+          btn.setPointerCapture?.(e.pointerId);
+        } catch {
+          // Safe fallback for synthetic events
+        }
         pid = e.pointerId;
         setter(true);
         onTap?.();
@@ -248,9 +343,10 @@ export class InputManager {
     wireBtn(this.btnBoost, (v) => { this.touchBoost = v; }, () => { this.boostTapQueued = true; });
   }
 
-  _updateJoyFromEvent(e) {
-    const dx = e.clientX - this.joyOriginX;
-    const dy = e.clientY - this.joyOriginY;
+  _updateJoyFromClient(clientX, clientY) {
+    const { x: currentX, y: currentY } = this._getJoyLocalCoords(clientX, clientY);
+    const dx = currentX - this.joyOriginX;
+    const dy = currentY - this.joyOriginY;
     const dist = Math.hypot(dx, dy);
     const maxR = this.joyRadius;
     const clampedDist = Math.min(maxR, dist);
